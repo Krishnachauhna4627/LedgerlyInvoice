@@ -31,7 +31,7 @@ class AuthFilter implements FilterInterface
         }
 
         $user = db_connect()->table('users')
-            ->select('id, company_id, is_admin, token_version')
+            ->select('id, company_id, is_admin, token_version, session_id')
             ->where('id', (int) ($payload->sub ?? 0))
             ->get()->getRow();
         if (! $user) {
@@ -40,6 +40,11 @@ class AuthFilter implements FilterInterface
         // The password was changed or reset after this token was issued (tokens without "ver" are version 0).
         if ((int) ($payload->ver ?? 0) !== (int) $user->token_version) {
             throw new HttpError(401, 'Your password was changed. Please log in again with your new password.');
+        }
+        // One device at a time: a newer login (another device or browser) replaced this session.
+        // NULL: no login since this check was added, so older tokens keep working until the next login.
+        if ($user->session_id !== null && ($payload->sid ?? null) !== $user->session_id) {
+            throw new HttpError(401, 'You were logged out because your account was logged in on another device.');
         }
 
         $current            = service('currentUser');

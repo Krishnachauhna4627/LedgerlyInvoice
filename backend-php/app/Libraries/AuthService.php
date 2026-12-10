@@ -48,6 +48,7 @@ class AuthService
      */
     public function signup(array $data): array
     {
+        $this->assertPhoneFree($data['phone']);
         $passwordHash = self::hash($data['password']);
         $db           = db_connect();
 
@@ -99,6 +100,11 @@ class AuthService
      */
     public function updateProfile(int $id, array $data): ?array
     {
+        $current = $this->users->select('phone')->find($id);
+        // Only a changed number is checked, so accounts that already share one can still edit their other details.
+        if ($current && self::phoneKey((string) $current['phone']) !== self::phoneKey($data['phone'])) {
+            $this->assertPhoneFree($data['phone'], $id);
+        }
         try {
             $this->users->update($id, [
                 'name'     => $data['name'],
@@ -227,25 +233,36 @@ class AuthService
             throw new HttpError(404, 'User not found.');
         }
 
-        return $this->createSession($user);
+        // Not a login of the user: keep their own device logged in.
+        return $this->createSession($user, false);
     }
 
     /**
      * Same token as the Node backend: HS256, sub = user id as a string, iat + exp.
+     * One device at a time: a new login ($newDevice) gets a new session id, which ends the previous device's session
+     * (AuthFilter compares "sid"). "Log in as" reuses the user's current session id instead, so they stay logged in.
      *
      * @param array<string, mixed> $user
      *
      * @return array{token: string, user: array<string, mixed>}
      */
-    private function createSession(array $user): array
+    private function createSession(array $user, bool $newDevice = true): array
     {
-        $jwt     = config('Jwt');
-        $now     = time();
-        $version = db_connect()->table('users')->select('token_version')->where('id', (int) $user['id'])->get()->getRowArray();
-        $token   = JWT::encode([
+        $jwt   = config('Jwt');
+        $now   = time();
+        $users = db_connect()->table('users');
+        $row   = $users->select('token_version, session_id')->where('id', (int) $user['id'])->get()->getRowArray();
+        $sid   = $row['session_id'] ?? null;
+        if ($newDevice || $sid === null) {
+            $sid = bin2hex(random_bytes(16));
+            $users->where('id', (int) $user['id'])->update(['session_id' => $sid]);
+        }
+        $token = JWT::encode([
             'sub' => (string) $user['id'],
             // Checked by AuthFilter: a password change / reset raises the user's version, ending older tokens.
-            'ver' => (int) ($version['token_version'] ?? 0),
+            'ver' => (int) ($row['token_version'] ?? 0),
+            // Checked by AuthFilter: only the latest login's token works (one device at a time).
+            'sid' => $sid,
             'iat' => $now,
             'exp' => $now + $jwt->expiresIn,
         ], $jwt->secret, 'HS256');
@@ -278,6 +295,39 @@ class AuthService
     private static function hash(string $password): string
     {
         return password_hash($password, PASSWORD_BCRYPT, ['cost' => self::BCRYPT_COST]);
+    }
+
+    /**
+     * One account per phone number. Compared without spaces, dashes or a +91 / 0 prefix.
+     */
+    private function assertPhoneFree(string $phone, ?int $exceptUserId = null): void
+    {
+        $key = self::phoneKey($phone);
+        if (strlen($key) < 10) {
+            return;
+        }
+        // Narrow down with SQL (same last 10 digits), then compare the normalised numbers.
+        $query = $this->users->select('id, phone')->like('phone', substr($key, -10), 'before');
+        if ($exceptUserId !== null) {
+            $query->where('id !=', $exceptUserId);
+        }
+        foreach ($query->findAll() as $row) {
+            if (self::phoneKey((string) $row['phone']) === $key) {
+                throw new HttpError(409, 'An account with that phone number already exists.', [
+                    'phone' => 'An account with that phone number already exists.',
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Digits only, without a +91 / 0 prefix before a 10-digit number: '+91 98765-43210' → '9876543210'.
+     */
+    private static function phoneKey(string $phone): string
+    {
+        $digits = preg_replace('/\D/', '', $phone);
+
+        return preg_replace('/^(?:91|0)(?=\d{10}$)/', '', $digits);
     }
 
     /**
