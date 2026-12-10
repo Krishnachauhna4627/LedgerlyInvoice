@@ -18,6 +18,8 @@ interface NavItem {
   label: string;
   path: string;
   icon: IconName;
+  // Not on the Free plan: shows a lock there.
+  paid?: boolean;
 }
 
 // Layout for every logged-in page: sidebar navigation + the page in <router-outlet>.
@@ -40,17 +42,19 @@ export class AppShell {
     { label: 'Dashboard', path: '/dashboard', icon: 'layout' },
     { label: 'Sale Invoice', path: '/invoices', icon: 'file-text' },
     { label: 'Receipts', path: '/receipts', icon: 'rupee' },
-    { label: 'Purchases', path: '/purchases', icon: 'receipt' },
-    { label: 'Payments', path: '/payments', icon: 'send' },
+    { label: 'Purchases', path: '/purchases', icon: 'receipt', paid: true },
+    { label: 'Payments', path: '/payments', icon: 'send', paid: true },
+    // Free plan: editing parties / products is allowed; their ledgers are not.
     { label: 'Ledgers/Edit party details', path: '/clients', icon: 'users' },
     { label: 'Products/Services', path: '/items', icon: 'box' },
-    { label: 'Reports', path: '/reports', icon: 'bar-chart' },
+    { label: 'Reports', path: '/reports', icon: 'bar-chart', paid: true },
     { label: 'Business Details', path: '/settings', icon: 'settings' },
   ];
   // Admin accounts need no plan, so they don't get this link.
   protected readonly planNav: NavItem = { label: 'Plan', path: '/plans', icon: 'wallet' };
   // Loaded by planGuard before any page opens.
   protected readonly subscription = computed(() => this.subscriptions.overview()?.subscription ?? null);
+  protected readonly fullAccess = this.subscriptions.fullAccess;
   // Only shown to the super user.
   protected readonly adminNav: NavItem[] = [{ label: 'Users', path: '/admin/users', icon: 'shield' }];
 

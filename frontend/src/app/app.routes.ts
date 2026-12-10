@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
-import { adminGuard, authGuard, guestGuard, planGuard } from './core/auth/auth.guards';
+import { adminGuard, authGuard, guestGuard, paidGuard, planGuard } from './core/auth/auth.guards';
 
 const page = (title: string) => `${title} — Gogna`;
 
@@ -69,21 +69,29 @@ export const routes: Routes = [
       },
       {
         path: 'purchases',
+        canActivate: [paidGuard],
+        data: { paidFeature: 'Purchases' },
         title: page('Purchases'),
         loadComponent: () => import('./pages/purchases/purchases').then((m) => m.Purchases),
       },
       {
         path: 'purchases/new',
+        canActivate: [paidGuard],
+        data: { paidFeature: 'Purchases' },
         title: page('New purchase'),
         loadComponent: () => import('./pages/purchase-editor/purchase-editor').then((m) => m.PurchaseEditor),
       },
       {
         path: 'purchases/:id/edit',
+        canActivate: [paidGuard],
+        data: { paidFeature: 'Purchases' },
         title: page('Edit purchase'),
         loadComponent: () => import('./pages/purchase-editor/purchase-editor').then((m) => m.PurchaseEditor),
       },
       {
         path: 'payments',
+        canActivate: [paidGuard],
+        data: { paidFeature: 'Payments' },
         title: page('Payments'),
         loadComponent: () => import('./pages/payments/payments').then((m) => m.Payments),
       },
@@ -96,6 +104,8 @@ export const routes: Routes = [
       },
       {
         path: 'clients/:id',
+        canActivate: [paidGuard],
+        data: { paidFeature: 'The party ledger' },
         title: page('Party ledger'),
         loadComponent: () => import('./pages/client-ledger/client-ledger').then((m) => m.ClientLedger),
       },
@@ -106,11 +116,15 @@ export const routes: Routes = [
       },
       {
         path: 'items/:id',
+        canActivate: [paidGuard],
+        data: { paidFeature: 'The stock ledger' },
         title: page('Stock ledger'),
         loadComponent: () => import('./pages/item-ledger/item-ledger').then((m) => m.ItemLedger),
       },
       {
         path: 'reports',
+        canActivate: [paidGuard],
+        data: { paidFeature: 'Reports' },
         title: page('Reports'),
         loadComponent: () => import('./pages/reports/reports').then((m) => m.Reports),
       },

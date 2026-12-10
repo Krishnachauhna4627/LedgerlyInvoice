@@ -38,7 +38,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
 
     $routes->group('clients', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'Clients::index');
-        $routes->get('(:segment)/ledger', 'Clients::ledger/$1');
+        $routes->get('(:segment)/ledger', 'Clients::ledger/$1', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('(:segment)', 'Clients::show/$1');
         $routes->post('/', 'Clients::create');
         $routes->put('(:segment)', 'Clients::update/$1');
@@ -47,7 +47,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
 
     $routes->group('items', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'Items::index');
-        $routes->get('(:segment)/ledger', 'Items::ledger/$1');
+        $routes->get('(:segment)/ledger', 'Items::ledger/$1', ['filter' => ['auth', 'subscription:paid']]);
         $routes->post('/', 'Items::create');
         $routes->put('(:segment)', 'Items::update/$1');
         $routes->delete('(:segment)', 'Items::delete/$1');
@@ -72,7 +72,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->delete('(:segment)', 'Receipts::delete/$1');
     });
 
-    $routes->group('purchases', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
+    $routes->group('purchases', ['filter' => ['auth', 'subscription:paid']], static function (RouteCollection $routes) {
         $routes->get('/', 'Purchases::index');
         $routes->get('next-number', 'Purchases::nextNumber');
         $routes->get('vendors', 'Purchases::vendors');
@@ -82,7 +82,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->delete('(:segment)', 'Purchases::delete/$1');
     });
 
-    $routes->group('payments', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
+    $routes->group('payments', ['filter' => ['auth', 'subscription:paid']], static function (RouteCollection $routes) {
         $routes->get('/', 'VendorPayments::index');
         $routes->get('next-number', 'VendorPayments::nextNumber');
         $routes->get('vendors', 'VendorPayments::vendors');
@@ -93,9 +93,9 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
 
     $routes->group('reports', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('dashboard', 'Reports::dashboard');
-        $routes->get('sales', 'Reports::sales');
-        $routes->get('sales/export', 'Reports::salesExport');
-        $routes->get('purchases', 'Reports::purchases');
+        $routes->get('sales', 'Reports::sales', ['filter' => ['auth', 'subscription:paid']]);
+        $routes->get('sales/export', 'Reports::salesExport', ['filter' => ['auth', 'subscription:paid']]);
+        $routes->get('purchases', 'Reports::purchases', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('cash-bank', 'Reports::cashBank');
         $routes->get('cash-bank/(:segment)', 'Reports::cashBankLedger/$1');
     });

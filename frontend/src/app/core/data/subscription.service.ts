@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, of, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { SubscriptionOverview } from './models';
@@ -12,6 +12,12 @@ export class SubscriptionService {
   private readonly auth = inject(AuthService);
 
   readonly overview = signal<SubscriptionOverview | null>(null);
+  // The free month, a paid plan, or an admin account. The Free plan has no purchases, payments, reports or
+  // party / stock ledgers (paidGuard; the server answers 402). True until loaded, so nothing shows locked by mistake.
+  readonly fullAccess = computed(() => {
+    const o = this.overview();
+    return !o || o.exempt || o.subscription.status === 'trial' || o.subscription.status === 'active';
+  });
   // Keyed by token so logging out or "log in as" another user never reuses the previous company's plan.
   private loadedFor: string | null = null;
 

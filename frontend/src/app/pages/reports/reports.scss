@@ -26,24 +26,10 @@
   }
 }
 
-// Overview: Sales and Purchases on top (half each), the three GST tiles below. Phones: Net GST takes the full row.
+// Overview: Sales and Purchases side by side (half each) on every screen size.
 .tiles--overview {
   @include bp.up(md) {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-
-    > .tile {
-      grid-column: span 2;
-    }
-
-    > .tile--total {
-      grid-column: span 3;
-    }
-  }
-
-  > .tile:last-child {
-    @include bp.down(md) {
-      grid-column: span 2;
-    }
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

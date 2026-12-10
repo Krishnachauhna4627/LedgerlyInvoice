@@ -275,7 +275,8 @@ class InvoiceService
             throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'Choose a saved party.']);
         }
 
-        $placeOfSupplyCode = $input['placeOfSupplyCode'] ?? $client['state_code'];
+        // Place of supply is always the party's state; it can't be chosen on the invoice.
+        $placeOfSupplyCode = $client['state_code'];
         // No GST unless our business has a GSTIN (Gst::applies()).
         $calc              = Gst::calculateInvoice(
             $input['lines'],

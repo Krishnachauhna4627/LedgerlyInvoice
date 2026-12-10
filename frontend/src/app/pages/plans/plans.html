@@ -27,8 +27,8 @@
           <div class="panel panel__body current">
             <app-plan-badge [subscription]="o.subscription" />
             <p>
-              You can create and view invoices, purchases and ledgers. <strong>Excel and PDF downloads and sending PDFs</strong>
-              need a paid plan.
+              You can create sale invoices and receipts, and edit parties and products/services.
+              <strong>Purchases, payments, reports and party / stock ledgers</strong> need a paid plan.
             </p>
           </div>
         }
@@ -38,7 +38,7 @@
             <p>
               Full access until <strong>{{ o.subscription.endsAt | date: 'd MMM y' }}</strong>.
               @if (o.subscription.status === 'trial') {
-                After that you move to the Free plan (create and view only) unless you buy a plan.
+                After that you move to the Free plan (sale invoices, receipts, parties and products only) unless you buy a plan.
               }
             </p>
           </div>
@@ -55,9 +55,10 @@
             <h2 class="plan__name">Free</h2>
             <p class="plan__price"><strong>{{ 0 | inr }}</strong></p>
             <ul class="plan__features">
-              <li><app-icon name="check" [size]="16" /> First month: full access, including downloads</li>
-              <li><app-icon name="check" [size]="16" /> Then: create and view invoices, purchases and ledgers</li>
-              <li class="plan__off"><app-icon name="x" [size]="16" /> After the first month: no Excel/PDF downloads or sending PDFs</li>
+              <li><app-icon name="check" [size]="16" /> First month: full access to everything</li>
+              <li><app-icon name="check" [size]="16" /> Then: dashboard, sale invoices, receipts and business details</li>
+              <li><app-icon name="check" [size]="16" /> Then: add and edit parties and products/services</li>
+              <li class="plan__off"><app-icon name="x" [size]="16" /> After the first month: no purchases, payments, reports or party / stock ledgers</li>
             </ul>
             <button type="button" class="btn btn--primary" [disabled]="starting()" (click)="startFree()">
               {{ starting() ? 'Starting…' : 'Start free month' }}
@@ -80,7 +81,9 @@
               }
             </p>
             <ul class="plan__features">
-              <li><app-icon name="check" [size]="16" /> Everything in the app</li>
+              <li><app-icon name="check" [size]="16" /> Everything in the Free plan</li>
+              <li><app-icon name="check" [size]="16" /> Purchases and payments</li>
+              <li><app-icon name="check" [size]="16" /> Reports and party / stock ledgers</li>
               <li><app-icon name="check" [size]="16" /> Excel and PDF downloads</li>
               <li><app-icon name="check" [size]="16" /> Send invoices and receipts as PDF</li>
             </ul>

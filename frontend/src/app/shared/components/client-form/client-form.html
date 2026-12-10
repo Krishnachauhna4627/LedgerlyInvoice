@@ -70,6 +70,8 @@
         placeholder="Optional" [class.is-invalid]="errorFor('gstin')" [attr.aria-invalid]="!!errorFor('gstin')" aria-describedby="client-gstin-error" />
       @if (errorFor('gstin'); as message) {
         <span id="client-gstin-error" class="field__error">{{ message }}</span>
+      } @else {
+        <span id="client-gstin-error" class="hint">Only enter GSTIN for Regular GST-registered customers. Leave empty for unregistered buyers.</span>
       }
     </div>
   </div>

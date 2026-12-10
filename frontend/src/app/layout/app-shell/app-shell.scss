@@ -164,6 +164,12 @@ $sidebar-width: 248px;
   text-align: center;
 }
 
+.nav__lock {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+
 .account {
   display: flex;
   align-items: center;

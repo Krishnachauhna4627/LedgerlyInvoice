@@ -45,6 +45,24 @@ export const planGuard: CanActivateChildFn = (_route, state) => {
     );
 };
 
+// Pages not on the Free plan (purchases, payments, reports, party and stock ledgers). Put the feature's name in
+// route data `paidFeature` for the message. Free-plan companies go to /plans instead.
+export const paidGuard: CanActivateFn = (route) => {
+  const router = inject(Router);
+  const toast = inject(ToastService);
+  const subscriptions = inject(SubscriptionService);
+  return subscriptions.load().pipe(
+    map(() => {
+      if (subscriptions.fullAccess()) return true;
+      const feature = (route.data['paidFeature'] as string | undefined) ?? 'This feature';
+      toast.error(`${feature} is available on paid plans.`);
+      return router.createUrlTree(['/plans']);
+    }),
+    // Server unreachable: open the page; the server still refuses it on the Free plan (402 → /plans).
+    catchError(() => of(true)),
+  );
+};
+
 // Admin-only pages (use after authGuard, which has loaded the user). Others go to the dashboard.
 export const adminGuard: CanActivateFn = () => {
   const auth = inject(AuthService);

@@ -82,7 +82,15 @@
               <div><dt>Name</dt><dd>{{ client.name }}</dd></div>
               <div><dt>GSTIN</dt><dd>{{ client.gstin || 'Not registered' }}</dd></div>
               <div><dt>State</dt><dd>{{ stateLabel(client.stateCode) }}</dd></div>
-              <div class="wide"><dt>Address</dt><dd class="pre">{{ client.address || '—' }}</dd></div>
+              <div class="span-2"><dt>Address</dt><dd class="pre">{{ client.address || '—' }}</dd></div>
+              <!-- Always the party's state: change it by editing the party. -->
+              <div>
+                <dt>Place of supply</dt>
+                <dd>{{ client.stateCode ? client.stateCode + ' — ' + stateLabel(client.stateCode) : '—' }}</dd>
+                <dd class="hint">
+                  {{ !gstApplies() ? 'Your business has no GSTIN: no GST' : value().reverseCharge ? 'Reverse charge: no GST added' : calculation().isInterState ? 'Different from your state: IGST' : 'Same as your state: CGST + SGST' }}
+                </dd>
+              </div>
             </dl>
           }
         </section>
@@ -114,18 +122,6 @@
               @if (errorFor('dueDate'); as message) {
                 <span id="inv-due-error" class="field__error">{{ message }}</span>
               }
-            </div>
-            <div class="field">
-              <label class="field__label" for="inv-pos">Place of supply</label>
-              <select id="inv-pos" class="input" formControlName="placeOfSupplyCode" aria-describedby="inv-pos-hint">
-                <option value="">Same as party's state</option>
-                @for (state of states; track state.code) {
-                  <option [value]="state.code">{{ state.code }} — {{ state.name }}</option>
-                }
-              </select>
-              <span id="inv-pos-hint" class="hint">
-                {{ !gstApplies() ? 'Your business has no GSTIN: no GST' : value().reverseCharge ? 'Reverse charge: no GST added' : calculation().isInterState ? 'Different from your state: IGST' : 'Same as your state: CGST + SGST' }}
-              </span>
             </div>
             <div class="field">
               <label class="field__label" for="inv-template">Invoice format</label>

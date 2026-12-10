@@ -5,7 +5,6 @@ import { catchError, forkJoin, of, switchMap, tap } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { Purchase, PurchaseReport, SalesExportRow, SalesReport } from '../../core/data/models';
 import { PurchaseService } from '../../core/data/purchase.service';
-import { round2 } from '../../core/gst/gst';
 import { DateRange, ReportService } from '../../core/data/report.service';
 import { stateLabel } from '../../core/gst/gst-states';
 import { downloadCsv } from '../../core/ui/csv';
@@ -47,7 +46,7 @@ export class Reports {
   private readonly range = computed<DateRange>(() => ({ from: this.from() || undefined, to: this.to() || undefined }));
   protected readonly rangeInvalid = computed(() => !!this.from() && !!this.to() && this.from() > this.to());
 
-  // Sales and purchases at a glance (each opens its list for the same dates); GST collected on sales minus GST paid on purchases.
+  // Sales and purchases at a glance (each opens its list for the same dates).
   protected readonly overview = computed<{ label: string; value: number; note: string; main: boolean; link?: string; query?: Params }[]>(() => {
     const r = this.report();
     if (!r) return [];
@@ -58,14 +57,6 @@ export class Reports {
     return [
       { label: 'Sales', value: s.total, note: `${s.count} invoice${s.count === 1 ? '' : 's'}`, main: true, link: '/invoices', query: dates },
       { label: 'Purchases', value: p.total, note: `${p.count} purchase invoice${p.count === 1 ? '' : 's'}`, main: true, link: '/purchases', query: dates },
-      // No GST on anything in the period (no GSTIN on one side): GST isn't mentioned.
-      ...(s.tax || p.tax
-        ? [
-            { label: 'GST on sales', value: s.tax, note: 'Output tax', main: false },
-            { label: 'GST on purchases', value: p.tax, note: 'Input tax', main: false },
-            { label: 'Net GST', value: round2(s.tax - p.tax), note: 'Sales GST − purchase GST', main: false },
-          ]
-        : []),
     ];
   });
 

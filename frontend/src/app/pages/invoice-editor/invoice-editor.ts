@@ -21,7 +21,7 @@ import { ItemService } from '../../core/data/item.service';
 import { Client, Company, Invoice, InvoiceInput, InvoiceStatus, InvoiceTemplate, Item } from '../../core/data/models';
 import { amountInWords } from '../../core/gst/amount-in-words';
 import { calculateInvoice, gstApplies } from '../../core/gst/gst';
-import { GST_STATES, stateLabel } from '../../core/gst/gst-states';
+import { stateLabel } from '../../core/gst/gst-states';
 import { InvoiceService } from '../../core/invoices/invoice.service';
 import { addDays, todayIso } from '../../core/ui/dates';
 import { ToastService } from '../../core/ui/toast.service';
@@ -79,7 +79,6 @@ export class InvoiceEditor {
   private readonly clientService = inject(ClientService);
   private readonly toast = inject(ToastService);
 
-  protected readonly states = GST_STATES;
   protected readonly stateLabel = stateLabel;
   protected readonly templates: { value: InvoiceTemplate; label: string }[] = [
     { value: 'classic', label: 'Classic' },
@@ -117,7 +116,6 @@ export class InvoiceEditor {
       invoiceNumber: ['', [Validators.required, Validators.maxLength(40)]],
       invoiceDate: [todayIso(), Validators.required],
       dueDate: [addDays(todayIso(), DUE_IN_DAYS)],
-      placeOfSupplyCode: [''],
       transportDetails: ['', Validators.maxLength(200)],
       template: this.fb.control<InvoiceTemplate>('classic'),
       reverseCharge: [false],
@@ -151,7 +149,8 @@ export class InvoiceEditor {
 
   protected readonly calculation = computed(() => {
     const v = this.value();
-    const placeOfSupply = v.placeOfSupplyCode || this.selectedClient()?.stateCode || null;
+    // Place of supply is always the party's state (not editable; the server uses the same).
+    const placeOfSupply = this.selectedClient()?.stateCode || null;
     return calculateInvoice(v.lines, this.sellerStateCode(), placeOfSupply, v.reverseCharge, this.gstApplies());
   });
 
@@ -240,7 +239,6 @@ export class InvoiceEditor {
         invoiceNumber: isDuplicate ? '' : invoice.invoiceNumber,
         invoiceDate,
         dueDate: isDuplicate ? addDays(invoiceDate, DUE_IN_DAYS) : (invoice.dueDate ?? ''),
-        placeOfSupplyCode: invoice.placeOfSupplyCode,
         // A duplicate is a new delivery: its vehicle / transport starts empty.
         transportDetails: isDuplicate ? '' : (invoice.transportDetails ?? ''),
         template: invoice.template,
@@ -256,7 +254,7 @@ export class InvoiceEditor {
     const client = this.clients().find((c) => c.id === id);
     if (!client) return;
     this.orphanClient.set(null);
-    this.form.patchValue({ clientId: client.id, placeOfSupplyCode: client.stateCode });
+    this.form.patchValue({ clientId: client.id });
     this.form.controls.clientId.markAsTouched();
   }
 
@@ -330,7 +328,7 @@ export class InvoiceEditor {
       invoiceNumber: v.invoiceNumber.trim(),
       invoiceDate: v.invoiceDate,
       dueDate: v.dueDate || null,
-      placeOfSupplyCode: v.placeOfSupplyCode || null,
+      placeOfSupplyCode: this.selectedClient()?.stateCode || null,
       transportDetails: v.transportDetails.trim() || null,
       reverseCharge: v.reverseCharge,
       template: v.template,
@@ -385,7 +383,6 @@ export class InvoiceEditor {
       invoiceNumber: '',
       invoiceDate: todayIso(),
       dueDate: addDays(todayIso(), DUE_IN_DAYS),
-      placeOfSupplyCode: '',
       transportDetails: '',
       template,
       reverseCharge: false,
