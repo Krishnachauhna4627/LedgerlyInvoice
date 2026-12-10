@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, of, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { SubscriptionOverview } from './models';
+import { PlanCheckout, SubscriptionOverview } from './models';
 
 // The logged-in company's plan (/api/subscription). Loaded once per session; the plans guard and the
 // app shell read `overview()`.
@@ -37,6 +37,28 @@ export class SubscriptionService {
     return this.http
       .post<SubscriptionOverview>('/api/subscription/free', {})
       .pipe(tap((o) => this.remember(o, token)));
+  }
+
+  // Buying a plan: the server records the payment and signs the PayU form. Post it with `goToPayu`.
+  checkout(planCode: string): Observable<PlanCheckout> {
+    return this.http.post<PlanCheckout>('/api/subscription/checkout', { planCode });
+  }
+
+  // Leaves the app for PayU's payment page (a form post, as PayU requires). PayU sends the browser back to
+  // /plans?payment=paid|failed|pending through the server's callback.
+  goToPayu(checkout: PlanCheckout): void {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = checkout.action;
+    for (const [name, value] of Object.entries(checkout.fields)) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    }
+    document.body.appendChild(form);
+    form.submit();
   }
 
   // The server said a plan is needed (402): load again next time.

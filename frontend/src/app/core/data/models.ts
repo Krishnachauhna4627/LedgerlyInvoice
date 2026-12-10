@@ -554,10 +554,18 @@ export interface SubscriptionPayment {
   createdAt: string;
 }
 
+// POST /api/subscription/checkout: the signed PayU form the browser posts to `action`.
+export interface PlanCheckout {
+  action: string;
+  fields: Record<string, string>;
+}
+
 // GET /api/subscription
 export interface SubscriptionOverview {
   // Admin accounts use the app without a plan.
   exempt: boolean;
+  // Plans can be bought online (PayU is set up on the server).
+  canPayOnline: boolean;
   subscription: CurrentSubscription;
   trialPlan: Plan;
   freePlan: Plan;

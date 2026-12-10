@@ -58,7 +58,8 @@ class SecurityHeaders implements FilterInterface
             "frame-src 'self' blob:",
             "object-src 'self' blob:",
             "base-uri 'self'",
-            "form-action 'self'",
+            // The plans page posts the payment form to PayU, which then redirects within its own site.
+            "form-action 'self' https://*.payu.in",
             "frame-ancestors 'none'",
         ]);
     }

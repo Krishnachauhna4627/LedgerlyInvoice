@@ -27,7 +27,11 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
     $routes->group('subscription', ['filter' => 'auth'], static function (RouteCollection $routes) {
         $routes->get('/', 'Subscription::show');
         $routes->post('free', 'Subscription::startFree');
+        $routes->post('checkout', 'Subscription::checkout');
     });
+    // PayU posts payment results here: no login, the PayU hash is checked instead.
+    $routes->post('subscription/payu/callback', 'Subscription::payuCallback');
+    $routes->post('subscription/payu/webhook', 'Subscription::payuWebhook');
 
     $routes->group('company', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'Company::show');

@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { SubscriptionService } from '../../core/data/subscription.service';
 import { Plan } from '../../core/data/models';
@@ -21,6 +21,7 @@ import { InrPipe } from '../../shared/pipes/inr.pipe';
 export class Plans {
   private readonly subscriptions = inject(SubscriptionService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
 
   protected readonly overview = this.subscriptions.overview;
@@ -28,9 +29,40 @@ export class Plans {
   protected readonly loadError = signal<string | null>(null);
   protected readonly starting = signal(false);
   protected readonly startError = signal<string | null>(null);
+  // Code of the plan being bought (waiting for the server, then leaving for PayU).
+  protected readonly buying = signal<string | null>(null);
 
   constructor() {
+    this.showPaymentResult();
     this.load();
+  }
+
+  protected buy(plan: Plan): void {
+    if (this.buying()) return;
+    this.buying.set(plan.code);
+    this.startError.set(null);
+    this.subscriptions.checkout(plan.code).subscribe({
+      // Stays "Redirecting…" while the browser leaves for PayU.
+      next: (checkout) => this.subscriptions.goToPayu(checkout),
+      error: (err: unknown) => {
+        this.startError.set(toApiError(err).message);
+        this.buying.set(null);
+      },
+    });
+  }
+
+  // PayU sends the browser back here with ?payment=paid|failed|pending (see the server's PayU callback).
+  private showPaymentResult(): void {
+    const result = this.route.snapshot.queryParamMap.get('payment');
+    if (!result) return;
+    if (result === 'paid') {
+      this.toast.success('Payment received. Your plan is active. Thank you!');
+    } else if (result === 'pending') {
+      this.toast.success("We're confirming your payment with the bank. Your plan will update shortly.");
+    } else {
+      this.toast.error('The payment did not go through. If money was deducted, PayU refunds it automatically.');
+    }
+    this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
   }
 
   protected load(): void {

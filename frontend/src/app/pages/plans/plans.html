@@ -87,9 +87,26 @@
               <li><app-icon name="check" [size]="16" /> Excel and PDF downloads</li>
               <li><app-icon name="check" [size]="16" /> Send invoices and receipts as PDF</li>
             </ul>
-            <button type="button" class="btn btn--outline" disabled title="Online payment is coming soon">
-              Online payment coming soon
-            </button>
+            @if (o.canPayOnline) {
+              <button
+                type="button"
+                class="btn"
+                [class.btn--primary]="o.subscription.status !== 'none'"
+                [class.btn--outline]="o.subscription.status === 'none'"
+                [disabled]="buying() !== null"
+                (click)="buy(plan)"
+              >
+                @if (buying() === plan.code) {
+                  Redirecting to payment…
+                } @else {
+                  {{ o.subscription.status === 'active' ? 'Extend' : 'Buy' }} {{ plan.name }}
+                }
+              </button>
+            } @else {
+              <button type="button" class="btn btn--outline" disabled title="Online payment is coming soon">
+                Online payment coming soon
+              </button>
+            }
           </li>
         }
       </ul>

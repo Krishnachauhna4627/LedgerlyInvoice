@@ -4,6 +4,7 @@ namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
 use App\Exceptions\HttpError;
+use App\Libraries\PlanPaymentService;
 use App\Libraries\SubscriptionService;
 use App\Models\PlanModel;
 use App\Models\SubscriptionPaymentModel;
@@ -33,6 +34,53 @@ class Subscription extends BaseController
     }
 
     /**
+     * POST /api/subscription/checkout { planCode } — records the payment and returns the signed PayU form
+     * ({ action, fields }) for the browser to post. PayU then sends the browser to payuCallback.
+     */
+    public function checkout()
+    {
+        $user = service('currentUser');
+        if ($user->isAdmin) {
+            throw new HttpError(400, "Admin accounts don't need a plan.");
+        }
+        $planCode = $this->body()['planCode'] ?? null;
+        if (! is_string($planCode) || $planCode === '') {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['planCode' => 'Choose a plan.']);
+        }
+
+        return $this->json((new PlanPaymentService())->checkout($user->companyId, $user->id, $planCode), 201);
+    }
+
+    /**
+     * POST /api/subscription/payu/callback — PayU sends the browser here (form post) after paying.
+     * No login: trust comes from PayU's hash. Answers with a redirect to /plans?payment=paid|failed|pending.
+     */
+    public function payuCallback()
+    {
+        try {
+            $result = (new PlanPaymentService())->handleResult($this->request->getPost());
+            $result = $result === 'invalid' ? 'failed' : $result;
+        } catch (\Throwable $e) {
+            // The webhook (or support) can still settle it; don't show the customer an error page.
+            log_message('error', 'PayU callback failed: {message}', ['message' => $e->getMessage()]);
+            $result = 'pending';
+        }
+
+        return $this->response->redirect(PlanPaymentService::appUrl() . 'plans?payment=' . $result, 'auto', 303);
+    }
+
+    /**
+     * POST /api/subscription/payu/webhook — PayU's server-to-server notice (set it in the PayU dashboard
+     * for successful and failed payments), so a payment counts even if the browser never comes back.
+     */
+    public function payuWebhook()
+    {
+        $result = (new PlanPaymentService())->handleResult($this->request->getPost());
+
+        return $this->response->setStatusCode($result === 'invalid' ? 400 : 200)->setBody($result);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function overview(): array
@@ -43,6 +91,8 @@ class Subscription extends BaseController
         return [
             // Admin accounts use the app without a plan.
             'exempt'       => service('currentUser')->isAdmin,
+            // Plans can be bought online (PayU is set up).
+            'canPayOnline' => (new PlanPaymentService())->enabled(),
             'subscription' => (new SubscriptionService())->current($companyId),
             'trialPlan'    => PlanModel::toDto($plans->byCode(PlanModel::TRIAL)),
             'freePlan'     => PlanModel::toDto($plans->byCode(PlanModel::FREE)),

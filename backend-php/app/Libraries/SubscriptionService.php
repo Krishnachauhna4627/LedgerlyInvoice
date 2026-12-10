@@ -92,15 +92,15 @@ class SubscriptionService
     }
 
     /**
-     * Starts a paid period of $planCode (after a successful payment). It begins when the company's current
-     * period ends, or now if that is already over, so renewing early keeps the days left.
-     * Returns the new subscription's id.
+     * Starts a paid period of a plan (after a successful payment; whether the plan can be bought was checked
+     * when the payment was made). It begins when the company's current period ends, or now if that is
+     * already over, so renewing early keeps the days left. Returns the new subscription's id.
      */
-    public function startPaidPeriod(int $companyId, string $planCode): int
+    public function startPaidPeriod(int $companyId, int $planId): int
     {
-        $plan = model(PlanModel::class)->byCode($planCode);
-        if (! (bool) $plan['is_purchasable']) {
-            throw new HttpError(400, 'This plan cannot be bought.');
+        $plan = model(PlanModel::class)->find($planId);
+        if (! $plan) {
+            throw new HttpError(500, "Plan {$planId} is missing.");
         }
 
         $utc   = new DateTimeZone('UTC');
