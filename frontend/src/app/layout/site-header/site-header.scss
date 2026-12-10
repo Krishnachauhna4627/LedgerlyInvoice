@@ -20,6 +20,7 @@
 
 .brand {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-3);
   color: var(--color-text);
@@ -35,8 +36,13 @@
 
 .brand__tag {
   display: block;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  line-height: 1.3;
   color: var(--color-text-muted);
+
+  @include bp.up(md) {
+    font-size: var(--text-sm);
+  }
 }
 
 .nav {

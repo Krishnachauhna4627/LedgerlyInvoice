@@ -11,7 +11,7 @@ import { IconName } from '../../../../shared/components/icon/icons';
 })
 export class HowItWorks {
   protected readonly steps: { icon: IconName; title: string; text: string }[] = [
-    { icon: 'building', title: 'Set up your business', text: 'Add your business details and GSTIN once.' },
+    { icon: 'building', title: 'Set up your business', text: 'Add your business name, logo, and contact details once.' },
     { icon: 'file-text', title: 'Create invoices', text: 'Add customers, products/services and generate invoices instantly.' },
     { icon: 'bar-chart', title: 'Track and export', text: 'View reports and export to PDF or Excel.' },
   ];
