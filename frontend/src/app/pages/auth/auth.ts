@@ -26,5 +26,5 @@ export class Auth {
     if (this.router.url.startsWith('/reset-password')) this.router.navigateByUrl('/login');
     else this.mode.set('login');
   }
-  protected readonly perks = ['GST-ready invoices in seconds', 'Customers and products/services in one place', 'Export to PDF or Excel'];
+  protected readonly perks = ['Create & share digital sale bills in seconds', 'Customers and products/services in one place', 'Export to PDF or Excel'];
 }

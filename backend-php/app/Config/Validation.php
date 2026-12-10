@@ -155,10 +155,10 @@ class Validation extends BaseConfig
 
     // Rules for a password someone chooses (signup, change password); login accepts any existing password.
     // Same rules as frontend core/auth/password-rules.ts. bcrypt only uses the first 72 bytes.
-    private const NEW_PASSWORD_RULES = ['string', 'min_length[8]', 'max_length[72]', 'password_uppercase', 'password_number', 'password_special'];
+    private const NEW_PASSWORD_RULES = ['string', 'min_length[8]', 'max_length[72]', 'password_letter', 'password_number', 'password_special'];
 
     private const NEW_PASSWORD_ERRORS = [
-        'password_uppercase' => 'Password must include at least one capital letter (A–Z).',
+        'password_letter'    => 'Password must include at least one letter (A–Z).',
         'password_number'    => 'Password must include at least one number (0–9).',
         'password_special'   => 'Password must include at least one special character, like @ # $ !',
     ];

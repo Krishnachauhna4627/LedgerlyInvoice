@@ -11,11 +11,11 @@ use App\Libraries\Gst;
 class LedgerlyRules
 {
     /**
-     * New passwords: at least one capital letter (A–Z). Keep in step with frontend core/auth/password-rules.ts.
+     * New passwords: at least one letter (A–Z or a–z). Keep in step with frontend core/auth/password-rules.ts.
      */
-    public function password_uppercase($value): bool
+    public function password_letter($value): bool
     {
-        return is_string($value) && preg_match('/[A-Z]/', $value) === 1;
+        return is_string($value) && preg_match('/[A-Za-z]/', $value) === 1;
     }
 
     /**

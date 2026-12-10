@@ -7,11 +7,10 @@ import { NEW_PASSWORD_VALIDATORS, PASSWORD_HINT, PASSWORD_STRENGTH_MESSAGES } fr
 import { Modal } from '../../../../shared/components/modal/modal';
 import { LEGAL_TITLES, LegalContent, LegalDoc } from '../legal-content/legal-content';
 
-type Field = 'name' | 'username' | 'email' | 'phone' | 'company' | 'password' | 'acceptTerms';
+type Field = 'username' | 'email' | 'phone' | 'company' | 'password' | 'acceptTerms';
 
 // Same rules as the backend (auth.validation.js); the backend has the final say.
 const MESSAGES: Record<Field, Record<string, string>> = {
-  name: { required: 'Name is required.' },
   username: {
     required: 'Username is required.',
     pattern: 'Use 3–30 letters, numbers, dots or underscores.',
@@ -25,7 +24,7 @@ const MESSAGES: Record<Field, Record<string, string>> = {
     required: 'Phone number is required.',
     pattern: 'Enter a valid phone number (10–15 digits).',
   },
-  company: { required: 'Company name is required.' },
+  company: { required: 'Company name is required.', maxlength: 'Company name is too long.' },
   password: {
     required: 'Password is required.',
     minlength: 'Password must be at least 8 characters.',
@@ -48,11 +47,11 @@ export class SignupForm {
   readonly loginRequested = output();
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    name: ['', [Validators.required, Validators.maxLength(100)]],
     username: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9._]{3,30}$/)]],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
     phone: ['', [Validators.required, Validators.pattern(/^\+?(?:[\s-]*\d){10,15}[\s-]*$/)]],
-    company: ['', [Validators.required, Validators.maxLength(150)]],
+    // Also saved as the account's name (shown in the sidebar and "Welcome back"); the account's name is at most 100.
+    company: ['', [Validators.required, Validators.maxLength(100)]],
     password: ['', NEW_PASSWORD_VALIDATORS],
     acceptTerms: [false, Validators.requiredTrue],
   });
@@ -90,13 +89,15 @@ export class SignupForm {
     }
     this.submitting.set(true);
     this.error.set(null);
-    const { acceptTerms, ...body } = this.form.getRawValue();
-    this.auth.signup(body).subscribe({
+    const { acceptTerms, ...rest } = this.form.getRawValue();
+    const company = rest.company.trim();
+    this.auth.signup({ ...rest, company, name: company }).subscribe({
       next: () => this.router.navigateByUrl('/dashboard'),
       error: (err: unknown) => {
         const { message, fieldErrors } = toApiError(err);
         for (const [field, fieldMessage] of Object.entries(fieldErrors)) {
-          this.form.get(field)?.setErrors({ server: fieldMessage });
+          // The account's name is the company name here.
+          this.form.get(field === 'name' ? 'company' : field)?.setErrors({ server: fieldMessage });
         }
         this.error.set(message);
         this.submitting.set(false);

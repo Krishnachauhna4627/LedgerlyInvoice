@@ -8,18 +8,18 @@
 
   <div class="row">
     <div class="field">
-      <label class="field__label" for="signup-name">Full name</label>
+      <label class="field__label" for="signup-company">Company name</label>
       <input
-        id="signup-name"
+        id="signup-company"
         class="input"
-        formControlName="name"
-        autocomplete="name"
-        [class.is-invalid]="errorFor('name')"
-        [attr.aria-invalid]="!!errorFor('name')"
-        aria-describedby="signup-name-error"
+        formControlName="company"
+        autocomplete="organization"
+        [class.is-invalid]="errorFor('company')"
+        [attr.aria-invalid]="!!errorFor('company')"
+        aria-describedby="signup-company-error"
       />
-      @if (errorFor('name'); as message) {
-        <span id="signup-name-error" class="field__error">{{ message }}</span>
+      @if (errorFor('company'); as message) {
+        <span id="signup-company-error" class="field__error">{{ message }}</span>
       }
     </div>
 
@@ -84,41 +84,23 @@
     </div>
   </div>
 
-  <div class="row">
-    <div class="field">
-      <label class="field__label" for="signup-company">Company</label>
-      <input
-        id="signup-company"
-        class="input"
-        formControlName="company"
-        autocomplete="organization"
-        [class.is-invalid]="errorFor('company')"
-        [attr.aria-invalid]="!!errorFor('company')"
-        aria-describedby="signup-company-error"
-      />
-      @if (errorFor('company'); as message) {
-        <span id="signup-company-error" class="field__error">{{ message }}</span>
-      }
-    </div>
-
-    <div class="field">
-      <label class="field__label" for="signup-password">Password</label>
-      <input
-        id="signup-password"
-        class="input"
-        type="password"
-        formControlName="password"
-        autocomplete="new-password"
-        [class.is-invalid]="errorFor('password')"
-        [attr.aria-invalid]="!!errorFor('password')"
-        aria-describedby="signup-password-error"
-      />
-      @if (errorFor('password'); as message) {
-        <span id="signup-password-error" class="field__error">{{ message }}</span>
-      } @else {
-        <span id="signup-password-error" class="hint">{{ passwordHint }}</span>
-      }
-    </div>
+  <div class="field">
+    <label class="field__label" for="signup-password">Password</label>
+    <input
+      id="signup-password"
+      class="input"
+      type="password"
+      formControlName="password"
+      autocomplete="new-password"
+      [class.is-invalid]="errorFor('password')"
+      [attr.aria-invalid]="!!errorFor('password')"
+      aria-describedby="signup-password-error"
+    />
+    @if (errorFor('password'); as message) {
+      <span id="signup-password-error" class="field__error">{{ message }}</span>
+    } @else {
+      <span id="signup-password-error" class="hint">{{ passwordHint }}</span>
+    }
   </div>
 
   <div class="field">
