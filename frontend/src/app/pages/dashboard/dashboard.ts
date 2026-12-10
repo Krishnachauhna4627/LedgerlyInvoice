@@ -13,7 +13,6 @@ import { InrPipe } from '../../shared/pipes/inr.pipe';
 import { GetStarted, SetupStep } from './components/get-started/get-started';
 import { RecentInvoices } from './components/recent-invoices/recent-invoices';
 import { StatTile, TileTone } from './components/stat-tile/stat-tile';
-import { DonutSlice, SummaryDonut } from './components/summary-donut/summary-donut';
 import { TrendChart } from './components/trend-chart/trend-chart';
 
 interface Tile {
@@ -40,11 +39,6 @@ const PERIODS: { value: DashboardPeriod; label: string }[] = [
   { value: 'custom', label: 'Custom' },
 ];
 
-// Chart colours come from the theme.
-const INDIGO = 'var(--color-chart-sales)';
-const ORANGE = 'var(--color-chart-purchases)';
-const GREEN = 'var(--color-chart-settled)';
-
 const inr = new InrPipe();
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const PERIOD_WORD: Record<DashboardPeriod, string> = {
@@ -59,7 +53,7 @@ const PERIOD_WORD: Record<DashboardPeriod, string> = {
 // First page after login: the period's numbers and charts, recent invoices and a setup checklist.
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterLink, Icon, PageHeader, StatTile, TrendChart, SummaryDonut, RecentInvoices, GetStarted],
+  imports: [RouterLink, Icon, PageHeader, StatTile, TrendChart, RecentInvoices, GetStarted],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
 })
@@ -98,24 +92,8 @@ export class Dashboard {
         series: series('sales'), ...flow(s.sales),
       },
       {
-        key: 'receivable', label: 'Receivable', value: inr.transform(s.receivable.amount), note: `${plural(s.receivable.count, 'customer')} with dues`,
-        icon: 'receipt', tone: 'orange', link: '/clients', series: series('receivable'), ...flow(s.receivable),
-      },
-      {
-        key: 'received', label: 'Received', value: inr.transform(s.received.amount), note: plural(s.received.count, 'receipt'),
-        icon: 'clock', tone: 'indigo', link: '/receipts', series: series('received'), ...flow(s.received),
-      },
-      {
         key: 'purchases', label: `Purchase ${word}`, value: inr.transform(s.purchases.amount), note: plural(s.purchases.count, 'purchase invoice'),
         icon: 'shopping-bag', tone: 'orange', link: '/purchases', series: series('purchases'), ...flow(s.purchases),
-      },
-      {
-        key: 'payable', label: 'Payable', value: inr.transform(s.payable.amount), note: `${plural(s.payable.count, 'vendor')} due`,
-        icon: 'wallet', tone: 'orange', link: '/purchases', series: series('payable'), ...flow(s.payable),
-      },
-      {
-        key: 'paid', label: 'Paid', value: inr.transform(s.paid.amount), note: plural(s.paid.count, 'payment'),
-        icon: 'check-circle', tone: 'green', link: '/payments', series: series('paid'), ...flow(s.paid),
       },
       {
         key: 'people', label: 'Customers / vendors', value: String(s.clientCount + s.vendorCount),
@@ -124,26 +102,6 @@ export class Dashboard {
       // ​: lets the label wrap after the slash on narrow phone tiles.
       { key: 'items', label: 'Products/​Services', value: String(s.itemCount), icon: 'box', tone: 'indigo', link: '/items' },
     ];
-  });
-
-  protected readonly receivableSlices = computed<DonutSlice[]>(() => {
-    const s = this.summary();
-    return s
-      ? [
-          { label: 'Received', value: s.received.amount, color: GREEN },
-          { label: 'Receivable', value: s.receivable.amount, color: INDIGO },
-        ]
-      : [];
-  });
-
-  protected readonly payableSlices = computed<DonutSlice[]>(() => {
-    const s = this.summary();
-    return s
-      ? [
-          { label: 'Paid', value: s.paid.amount, color: GREEN },
-          { label: 'Unpaid', value: s.payable.amount, color: ORANGE },
-        ]
-      : [];
   });
 
   protected readonly steps = computed<SetupStep[]>(() => {
