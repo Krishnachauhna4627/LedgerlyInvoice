@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Libraries;
+
+use App\Exceptions\HttpError;
+use App\Models\PlanModel;
+use App\Models\SubscriptionModel;
+use DateTimeImmutable;
+use DateTimeZone;
+
+/**
+ * Which plan a company is on. Statuses:
+ * - none:   never chose a plan. Must start the free month or buy a plan before using the app (SubscriptionFilter).
+ * - trial:  the free month, full access.
+ * - active: a paid period, full access.
+ * - free:   trial or paid period over: create and view only, no Excel/PDF downloads and no sending PDFs.
+ * Expiry is worked out from ends_at on each call, so no cron job is needed. Admin accounts need no plan.
+ */
+class SubscriptionService
+{
+    public const NONE   = 'none';
+    public const TRIAL  = 'trial';
+    public const ACTIVE = 'active';
+    public const FREE   = 'free';
+
+    /**
+     * The company's plan right now.
+     *
+     * @return array{status: string, plan: array<string, mixed>|null, startsAt: ?string, endsAt: ?string, canExport: bool}
+     */
+    public function current(int $companyId): array
+    {
+        return $this->currentForCompanies([$companyId])[$companyId];
+    }
+
+    /**
+     * current() for several companies at once (admin user list).
+     *
+     * @param list<int> $companyIds
+     *
+     * @return array<int, array{status: string, plan: array<string, mixed>|null, startsAt: ?string, endsAt: ?string, canExport: bool}>
+     */
+    public function currentForCompanies(array $companyIds): array
+    {
+        $rows   = model(SubscriptionModel::class)->rowsByCompany($companyIds);
+        $result = [];
+        $free   = null;
+        foreach ($companyIds as $companyId) {
+            $companyRows = $rows[$companyId] ?? [];
+            if ($companyRows === []) {
+                $result[$companyId] = ['status' => self::NONE, 'plan' => null, 'startsAt' => null, 'endsAt' => null, 'canExport' => false];
+
+                continue;
+            }
+            $live = self::pickLive($companyRows);
+            if ($live === null) {
+                $free ??= PlanModel::toDto(model(PlanModel::class)->byCode(PlanModel::FREE));
+                $result[$companyId] = ['status' => self::FREE, 'plan' => $free, 'startsAt' => null, 'endsAt' => null, 'canExport' => $free['canExport']];
+
+                continue;
+            }
+            $plan               = PlanModel::toDto(['id' => $live['plan_id']] + $live);
+            $result[$companyId] = [
+                'status'    => $live['code'] === PlanModel::TRIAL ? self::TRIAL : self::ACTIVE,
+                'plan'      => $plan,
+                'startsAt'  => iso_timestamp($live['starts_at']),
+                'endsAt'    => iso_timestamp($live['ends_at']),
+                'canExport' => $plan['canExport'],
+            ];
+        }
+
+        return $result;
+    }
+
+    public function canExport(int $companyId): bool
+    {
+        return $this->current($companyId)['canExport'];
+    }
+
+    /**
+     * Starts the free month (full access, then the Free plan). Only once per company: a company that
+     * already had any plan can't start it again.
+     */
+    public function startTrial(int $companyId): int
+    {
+        if (model(SubscriptionModel::class)->existsFor($companyId)) {
+            throw new HttpError(409, "You've already used your free month.");
+        }
+        $trial = model(PlanModel::class)->byCode(PlanModel::TRIAL);
+
+        return $this->insertPeriod($companyId, $trial, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+    }
+
+    /**
+     * Starts a paid period of $planCode (after a successful payment). It begins when the company's current
+     * period ends, or now if that is already over, so renewing early keeps the days left.
+     * Returns the new subscription's id.
+     */
+    public function startPaidPeriod(int $companyId, string $planCode): int
+    {
+        $plan = model(PlanModel::class)->byCode($planCode);
+        if (! (bool) $plan['is_purchasable']) {
+            throw new HttpError(400, 'This plan cannot be bought.');
+        }
+
+        $utc   = new DateTimeZone('UTC');
+        $now   = new DateTimeImmutable('now', $utc);
+        $end   = model(SubscriptionModel::class)->latestEndFor($companyId);
+        $start = $end !== null && ($endAt = new DateTimeImmutable($end, $utc)) > $now ? $endAt : $now;
+
+        return $this->insertPeriod($companyId, $plan, $start);
+    }
+
+    /**
+     * The live period among a company's subscriptions (when periods overlap, the one that ends last), or null.
+     *
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function pickLive(array $rows): ?array
+    {
+        $now  = gmdate('Y-m-d H:i:s');
+        $best = null;
+        foreach ($rows as $row) {
+            $live = $row['status'] === SubscriptionModel::ACTIVE
+                && $row['starts_at'] <= $now
+                && ($row['ends_at'] === null || $row['ends_at'] > $now);
+            if (! $live) {
+                continue;
+            }
+            if ($best === null || self::endsLater($row, $best)) {
+                $best = $row;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $b
+     */
+    private static function endsLater(array $a, array $b): bool
+    {
+        if ($a['ends_at'] === $b['ends_at']) {
+            return (int) $a['id'] > (int) $b['id'];
+        }
+        if ($a['ends_at'] === null || $b['ends_at'] === null) {
+            return $a['ends_at'] === null;
+        }
+
+        return $a['ends_at'] > $b['ends_at'];
+    }
+
+    /**
+     * @param array<string, mixed> $plan
+     */
+    private function insertPeriod(int $companyId, array $plan, DateTimeImmutable $start): int
+    {
+        $months = (int) $plan['duration_months'];
+
+        return (int) model(SubscriptionModel::class)->insert([
+            'company_id' => $companyId,
+            'plan_id'    => (int) $plan['id'],
+            'status'     => SubscriptionModel::ACTIVE,
+            'starts_at'  => $start->format('Y-m-d H:i:s'),
+            'ends_at'    => $months > 0 ? self::addMonths($start, $months)->format('Y-m-d H:i:s') : null,
+        ]);
+    }
+
+    /**
+     * $date plus $months calendar months, kept within the target month (31 Jan + 1 month = 28/29 Feb, not 3 Mar).
+     */
+    private static function addMonths(DateTimeImmutable $date, int $months): DateTimeImmutable
+    {
+        $firstOfTarget = $date->modify('first day of this month')->modify("+{$months} months");
+        $day           = min((int) $date->format('j'), (int) $firstOfTarget->format('t'));
+
+        return $firstOfTarget->setDate((int) $firstOfTarget->format('Y'), (int) $firstOfTarget->format('n'), $day);
+    }
+}

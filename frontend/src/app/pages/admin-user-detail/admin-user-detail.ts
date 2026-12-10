@@ -7,13 +7,14 @@ import { AdminUserDetail as Detail } from '../../core/data/models';
 import { stateLabel } from '../../core/gst/gst-states';
 import { Icon } from '../../shared/components/icon/icon';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { PlanBadge } from '../../shared/components/plan-badge/plan-badge';
 import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
 
 // /admin/users/:id — one user's profile, company, invoices, clients and items (read-only).
 @Component({
   selector: 'app-admin-user-detail-page',
-  imports: [RouterLink, DatePipe, Icon, PageHeader, StatusBadge, InrPipe],
+  imports: [RouterLink, DatePipe, Icon, PageHeader, PlanBadge, StatusBadge, InrPipe],
   templateUrl: './admin-user-detail.html',
   styleUrl: './admin-user-detail.scss',
 })

@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
-import { adminGuard, authGuard, guestGuard } from './core/auth/auth.guards';
+import { adminGuard, authGuard, guestGuard, planGuard } from './core/auth/auth.guards';
 
 const page = (title: string) => `${title} — Gogna`;
 
@@ -19,12 +19,19 @@ export const routes: Routes = [
     data: { mode: 'reset' },
     loadComponent: () => import('./pages/auth/auth').then((m) => m.Auth),
   },
-  // Logged-in area: every child page renders inside the sidebar shell.
+  // Logged-in area: every child page renders inside the sidebar shell. A company that has never chosen
+  // a plan is sent to /plans first (planGuard); admin accounts need no plan.
   {
     path: '',
     canActivate: [authGuard],
+    canActivateChild: [planGuard],
     loadComponent: () => import('./layout/app-shell/app-shell').then((m) => m.AppShell),
     children: [
+      {
+        path: 'plans',
+        title: page('Plans'),
+        loadComponent: () => import('./pages/plans/plans').then((m) => m.Plans),
+      },
       {
         path: 'dashboard',
         title: page('Dashboard'),

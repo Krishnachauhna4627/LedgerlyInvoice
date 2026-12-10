@@ -7,6 +7,7 @@ use App\Exceptions\HttpError;
 use App\Libraries\AuthService;
 use App\Libraries\InvoiceService;
 use App\Libraries\LedgerService;
+use App\Libraries\SubscriptionService;
 use App\Models\ClientModel;
 use App\Models\CompanyModel;
 use App\Models\InvoiceModel;
@@ -24,7 +25,7 @@ class Admin extends BaseController
     {
         $rows = $this->usersQuery()->orderBy('users.created_at', 'desc')->get()->getResultArray();
 
-        return $this->json(array_map(self::toUserDto(...), $rows));
+        return $this->json(self::withSubscriptions($rows));
     }
 
     /**
@@ -45,7 +46,7 @@ class Admin extends BaseController
             ->get()->getResultArray();
 
         return $this->json([
-            'user'     => self::toUserDto($row),
+            'user'     => self::withSubscriptions([$row])[0],
             'company'  => model(CompanyModel::class)->getDto($companyId),
             'clients'  => model(ClientModel::class)->listFor($companyId),
             'items'    => model(ItemModel::class)->listFor($companyId),
@@ -88,6 +89,26 @@ class Admin extends BaseController
             ->select($countFor('invoices', 'invoice_count'), false)
             // Drafts aren't issued yet, so they don't count as billed.
             ->select("(SELECT SUM(grand_total) FROM invoices WHERE invoices.company_id = users.company_id AND status != 'draft') AS billed_total", false);
+    }
+
+    /**
+     * The users as the API returns them, each with its company's plan (null for admins, who need none).
+     *
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function withSubscriptions(array $rows): array
+    {
+        $companyIds = array_values(array_unique(array_map(static fn (array $row): int => (int) $row['company_id'], $rows)));
+        $plans      = (new SubscriptionService())->currentForCompanies($companyIds);
+
+        return array_map(
+            static fn (array $row): array => self::toUserDto($row) + [
+                'subscription' => (bool) $row['is_admin'] ? null : $plans[(int) $row['company_id']],
+            ],
+            $rows,
+        );
     }
 
     /**

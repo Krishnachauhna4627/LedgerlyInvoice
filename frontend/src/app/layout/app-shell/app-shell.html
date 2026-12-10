@@ -34,6 +34,13 @@
       </a>
     }
 
+    @if (!user()?.isAdmin) {
+      <a class="nav__link" [routerLink]="planNav.path" routerLinkActive="active">
+        <app-icon [name]="planNav.icon" [size]="18" />
+        <span>{{ planNav.label }}</span>
+      </a>
+    }
+
     @if (user()?.isAdmin) {
       <span class="nav__heading">Admin</span>
       @for (item of adminNav; track item.path) {
@@ -69,6 +76,12 @@
       <button type="button" class="btn btn--primary btn--sm" (click)="returnToAdmin()">
         <app-icon name="arrow-left" [size]="16" /> Back to admin
       </button>
+    </div>
+  }
+  @if (!user()?.isAdmin && subscription()?.status === 'free') {
+    <div class="plan-notice" role="status">
+      <span>You're on the <strong>Free plan</strong>: Excel/PDF downloads and sending PDFs are off.</span>
+      <a class="btn btn--primary btn--sm" routerLink="/plans">See plans</a>
     </div>
   }
   <router-outlet />

@@ -23,14 +23,20 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->put('me/password', 'Auth::changePassword', ['filter' => 'auth']);
     });
 
-    $routes->group('company', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    // The company's plan. No 'subscription' filter: a company without a plan uses these to choose one.
+    $routes->group('subscription', ['filter' => 'auth'], static function (RouteCollection $routes) {
+        $routes->get('/', 'Subscription::show');
+        $routes->post('free', 'Subscription::startFree');
+    });
+
+    $routes->group('company', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'Company::show');
         $routes->put('/', 'Company::update');
         $routes->put('signature', 'Company::saveSignature');
         $routes->delete('signature', 'Company::deleteSignature');
     });
 
-    $routes->group('clients', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    $routes->group('clients', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'Clients::index');
         $routes->get('(:segment)/ledger', 'Clients::ledger/$1');
         $routes->get('(:segment)', 'Clients::show/$1');
@@ -39,7 +45,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->delete('(:segment)', 'Clients::delete/$1');
     });
 
-    $routes->group('items', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    $routes->group('items', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'Items::index');
         $routes->get('(:segment)/ledger', 'Items::ledger/$1');
         $routes->post('/', 'Items::create');
@@ -47,7 +53,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->delete('(:segment)', 'Items::delete/$1');
     });
 
-    $routes->group('invoices', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    $routes->group('invoices', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'Invoices::index');
         $routes->get('count', 'Invoices::count');
         $routes->get('next-number', 'Invoices::nextNumber');
@@ -58,7 +64,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->delete('(:segment)', 'Invoices::delete/$1');
     });
 
-    $routes->group('receipts', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    $routes->group('receipts', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'Receipts::index');
         $routes->get('next-number', 'Receipts::nextNumber');
         $routes->post('/', 'Receipts::create');
@@ -66,7 +72,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->delete('(:segment)', 'Receipts::delete/$1');
     });
 
-    $routes->group('purchases', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    $routes->group('purchases', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'Purchases::index');
         $routes->get('next-number', 'Purchases::nextNumber');
         $routes->get('vendors', 'Purchases::vendors');
@@ -76,7 +82,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->delete('(:segment)', 'Purchases::delete/$1');
     });
 
-    $routes->group('payments', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    $routes->group('payments', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('/', 'VendorPayments::index');
         $routes->get('next-number', 'VendorPayments::nextNumber');
         $routes->get('vendors', 'VendorPayments::vendors');
@@ -85,7 +91,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->delete('(:segment)', 'VendorPayments::delete/$1');
     });
 
-    $routes->group('reports', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    $routes->group('reports', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('dashboard', 'Reports::dashboard');
         $routes->get('sales', 'Reports::sales');
         $routes->get('sales/export', 'Reports::salesExport');

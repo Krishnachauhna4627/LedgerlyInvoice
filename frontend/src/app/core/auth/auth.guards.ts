@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateChildFn, CanActivateFn, Router } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
+import { SubscriptionService } from '../data/subscription.service';
 import { ToastService } from '../ui/toast.service';
 import { AuthService } from './auth.service';
 
@@ -25,6 +26,23 @@ export const authGuard: CanActivateFn = () => {
       return of(true);
     }),
   );
+};
+
+// Every logged-in page except /plans (use as canActivateChild of the shell, after authGuard): a company that
+// has never chosen a plan goes to /plans first. Admin accounts need no plan.
+export const planGuard: CanActivateChildFn = (_route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (auth.user()?.isAdmin || state.url.split(/[?#]/)[0] === '/plans') {
+    return true;
+  }
+  return inject(SubscriptionService)
+    .load()
+    .pipe(
+      map((o) => (o.exempt || o.subscription.status !== 'none' ? true : router.createUrlTree(['/plans']))),
+      // Server unreachable: open the page; the server still refuses data without a plan (402 → /plans).
+      catchError(() => of(true)),
+    );
 };
 
 // Admin-only pages (use after authGuard, which has loaded the user). Others go to the dashboard.

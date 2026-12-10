@@ -1,0 +1,123 @@
+<app-page-header title="Plans" subtitle="Choose how your business uses Gogna. Prices include GST." />
+
+<div class="page-body">
+  @if (loading() && !overview()) {
+    <div class="panel empty-state"><p>Loading plans…</p></div>
+  } @else if (loadError()) {
+    <div class="panel empty-state">
+      <p class="empty-state__title">Couldn't load plans</p>
+      <p>{{ loadError() }}</p>
+      <button type="button" class="btn btn--outline btn--sm" (click)="load()">Try again</button>
+    </div>
+  } @else if (overview(); as o) {
+    @if (o.exempt) {
+      <div class="panel panel__body current">
+        <app-plan-badge [subscription]="null" />
+        <p>Admin accounts use every feature without a plan.</p>
+      </div>
+    } @else {
+      @switch (o.subscription.status) {
+        @case ('none') {
+          <div class="panel panel__body current current--needed" role="status">
+            <app-icon name="alert-circle" [size]="20" />
+            <p><strong>Choose a plan to start.</strong> Start your free month, or buy a plan for full access.</p>
+          </div>
+        }
+        @case ('free') {
+          <div class="panel panel__body current">
+            <app-plan-badge [subscription]="o.subscription" />
+            <p>
+              You can create and view invoices, purchases and ledgers. <strong>Excel and PDF downloads and sending PDFs</strong>
+              need a paid plan.
+            </p>
+          </div>
+        }
+        @default {
+          <div class="panel panel__body current">
+            <app-plan-badge [subscription]="o.subscription" />
+            <p>
+              Full access until <strong>{{ o.subscription.endsAt | date: 'd MMM y' }}</strong>.
+              @if (o.subscription.status === 'trial') {
+                After that you move to the Free plan (create and view only) unless you buy a plan.
+              }
+            </p>
+          </div>
+        }
+      }
+
+      @if (startError()) {
+        <div class="form-alert" role="alert">{{ startError() }}</div>
+      }
+
+      <ul class="plans">
+        @if (o.subscription.status === 'none') {
+          <li class="panel plan plan--free">
+            <h2 class="plan__name">Free</h2>
+            <p class="plan__price"><strong>{{ 0 | inr }}</strong></p>
+            <ul class="plan__features">
+              <li><app-icon name="check" [size]="16" /> First month: full access, including downloads</li>
+              <li><app-icon name="check" [size]="16" /> Then: create and view invoices, purchases and ledgers</li>
+              <li class="plan__off"><app-icon name="x" [size]="16" /> After the first month: no Excel/PDF downloads or sending PDFs</li>
+            </ul>
+            <button type="button" class="btn btn--primary" [disabled]="starting()" (click)="startFree()">
+              {{ starting() ? 'Starting…' : 'Start free month' }}
+            </button>
+          </li>
+        }
+
+        @for (plan of o.plans; track plan.id) {
+          <li class="panel plan" [class.plan--current]="o.subscription.status === 'active' && o.subscription.plan?.id === plan.id">
+            <h2 class="plan__name">
+              {{ plan.name }}
+              @if (savingPercent(plan, o.plans) > 0) {
+                <span class="plan__save">Save {{ savingPercent(plan, o.plans) }}%</span>
+              }
+            </h2>
+            <p class="plan__price">
+              <strong>{{ plan.price | inr }}</strong>
+              @if (plan.durationMonths > 1) {
+                <span>≈ {{ perMonth(plan) | inr }} / month</span>
+              }
+            </p>
+            <ul class="plan__features">
+              <li><app-icon name="check" [size]="16" /> Everything in the app</li>
+              <li><app-icon name="check" [size]="16" /> Excel and PDF downloads</li>
+              <li><app-icon name="check" [size]="16" /> Send invoices and receipts as PDF</li>
+            </ul>
+            <button type="button" class="btn btn--outline" disabled title="Online payment is coming soon">
+              Online payment coming soon
+            </button>
+          </li>
+        }
+      </ul>
+
+      @if (o.payments.length > 0) {
+        <section class="panel">
+          <h2 class="section-title panel__body">Payments</h2>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Plan</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of o.payments; track p.id) {
+                  <tr>
+                    <td>{{ p.paidAt ?? p.createdAt | date: 'd MMM y' }}</td>
+                    <td>{{ p.planName }}</td>
+                    <td class="capitalize">{{ p.status }}</td>
+                    <td class="num">{{ p.amount | inr }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    }
+  }
+</div>

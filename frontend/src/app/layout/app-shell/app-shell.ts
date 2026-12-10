@@ -3,6 +3,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
+import { SubscriptionService } from '../../core/data/subscription.service';
 import { InvoiceService } from '../../core/invoices/invoice.service';
 import { Icon } from '../../shared/components/icon/icon';
 import { IconName } from '../../shared/components/icon/icons';
@@ -32,6 +33,7 @@ export class AppShell {
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly invoices = inject(InvoiceService);
+  private readonly subscriptions = inject(SubscriptionService);
   protected readonly invoiceCount = this.invoices.count;
 
   protected readonly nav: NavItem[] = [
@@ -45,6 +47,10 @@ export class AppShell {
     { label: 'Reports', path: '/reports', icon: 'bar-chart' },
     { label: 'Business Details', path: '/settings', icon: 'settings' },
   ];
+  // Admin accounts need no plan, so they don't get this link.
+  protected readonly planNav: NavItem = { label: 'Plan', path: '/plans', icon: 'wallet' };
+  // Loaded by planGuard before any page opens.
+  protected readonly subscription = computed(() => this.subscriptions.overview()?.subscription ?? null);
   // Only shown to the super user.
   protected readonly adminNav: NavItem[] = [{ label: 'Users', path: '/admin/users', icon: 'shield' }];
 

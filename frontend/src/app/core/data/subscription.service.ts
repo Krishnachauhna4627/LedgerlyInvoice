@@ -1,0 +1,46 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, of, tap } from 'rxjs';
+import { AuthService } from '../auth/auth.service';
+import { SubscriptionOverview } from './models';
+
+// The logged-in company's plan (/api/subscription). Loaded once per session; the plans guard and the
+// app shell read `overview()`.
+@Injectable({ providedIn: 'root' })
+export class SubscriptionService {
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+
+  readonly overview = signal<SubscriptionOverview | null>(null);
+  // Keyed by token so logging out or "log in as" another user never reuses the previous company's plan.
+  private loadedFor: string | null = null;
+
+  // `fresh` skips the cache (the plans page always shows the latest).
+  load(fresh = false): Observable<SubscriptionOverview> {
+    const token = this.auth.getToken();
+    const cached = this.overview();
+    if (!fresh && cached && this.loadedFor === token) {
+      return of(cached);
+    }
+    return this.http.get<SubscriptionOverview>('/api/subscription').pipe(tap((o) => this.remember(o, token)));
+  }
+
+  // Starts the free month (once per company).
+  startFree(): Observable<SubscriptionOverview> {
+    const token = this.auth.getToken();
+    return this.http
+      .post<SubscriptionOverview>('/api/subscription/free', {})
+      .pipe(tap((o) => this.remember(o, token)));
+  }
+
+  // The server said a plan is needed (402): load again next time.
+  forget(): void {
+    this.overview.set(null);
+    this.loadedFor = null;
+  }
+
+  private remember(overview: SubscriptionOverview, token: string | null): void {
+    this.overview.set(overview);
+    this.loadedFor = token;
+  }
+}

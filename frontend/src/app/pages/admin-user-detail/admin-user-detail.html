@@ -20,6 +20,13 @@
           <dt>Email</dt><dd>{{ d.user.email || '—' }}</dd>
           <dt>Phone</dt><dd>{{ d.user.phone }}</dd>
           <dt>Role</dt><dd>{{ d.user.isAdmin ? 'Admin' : 'User' }}</dd>
+          <dt>Plan</dt>
+          <dd>
+            <app-plan-badge [subscription]="d.user.subscription" />
+            @if (d.user.subscription?.endsAt) {
+              until {{ d.user.subscription?.endsAt | date: 'd MMM y' }}
+            }
+          </dd>
           <dt>Joined</dt><dd>{{ d.user.createdAt | date: 'd MMM y, h:mm a' }}</dd>
         </dl>
       </section>

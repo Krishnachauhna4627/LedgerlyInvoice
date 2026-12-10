@@ -2,12 +2,14 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
+import { SubscriptionService } from '../data/subscription.service';
 import { AuthService } from './auth.service';
 
 // Adds the session token to API calls, and sends the user back to login if the session has expired.
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
+  const subscriptions = inject(SubscriptionService);
   const token = auth.getToken();
 
   const authReq = token && req.url.startsWith('/api/')
@@ -21,6 +23,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         // e.g. "Your password was changed. Please log in again…" when it was changed on another device.
         auth.logout((err.error as { message?: string } | null)?.message ?? 'Your session has expired. Please log in again.');
         router.navigateByUrl('/login');
+      }
+      // 402: the company hasn't chosen a plan yet. Send them to the plans page.
+      if (err instanceof HttpErrorResponse && err.status === 402 && token) {
+        subscriptions.forget();
+        if (!router.url.startsWith('/plans')) router.navigateByUrl('/plans');
       }
       return throwError(() => err);
     }),

@@ -240,7 +240,8 @@ $sidebar-width: 248px;
 }
 
 // Banner while the super user is logged in as someone else.
-.impersonation {
+.impersonation,
+.plan-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -251,4 +252,8 @@ $sidebar-width: 248px;
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text);
   font-size: var(--text-sm);
+}
+
+.plan-notice {
+  background: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
 }

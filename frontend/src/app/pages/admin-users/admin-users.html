@@ -1,4 +1,4 @@
-<app-page-header title="Users" subtitle="Every account, its company and what it has created." />
+<app-page-header title="Users" subtitle="Every account, its company, its plan and what it has created." />
 
 <div class="page-body">
   @if (loading()) {
@@ -30,6 +30,7 @@
                 <th scope="col">User</th>
                 <th scope="col">Contact</th>
                 <th scope="col">Company</th>
+                <th scope="col">Plan</th>
                 <th scope="col" class="num">Parties</th>
                 <th scope="col" class="num">Products/Services</th>
                 <th scope="col" class="num">Invoices</th>
@@ -55,6 +56,12 @@
                   <td>
                     {{ u.company.name }}
                     <span class="sub">{{ u.company.gstin || 'No GSTIN' }}</span>
+                  </td>
+                  <td>
+                    <app-plan-badge [subscription]="u.subscription" />
+                    @if (u.subscription?.endsAt) {
+                      <span class="sub">until {{ u.subscription?.endsAt | date: 'd MMM y' }}</span>
+                    }
                   </td>
                   <td class="num">{{ u.stats.clients }}</td>
                   <td class="num">{{ u.stats.items }}</td>
@@ -86,6 +93,12 @@
                 </span>
                 <span class="card__meta">&#64;{{ u.username }} · {{ u.email || 'No email' }}</span>
                 <span class="card__meta">{{ u.company.name }}</span>
+                <span class="card__meta">
+                  <app-plan-badge [subscription]="u.subscription" />
+                  @if (u.subscription?.endsAt) {
+                    until {{ u.subscription?.endsAt | date: 'd MMM y' }}
+                  }
+                </span>
                 <span class="card__meta">
                   {{ u.stats.invoices }} invoices · {{ u.stats.clients }} parties · {{ u.stats.billedTotal | inr }}
                 </span>

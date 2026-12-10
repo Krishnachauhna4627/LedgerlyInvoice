@@ -8,12 +8,13 @@ import { AdminUser } from '../../core/data/models';
 import { Icon } from '../../shared/components/icon/icon';
 import { Modal } from '../../shared/components/modal/modal';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { PlanBadge } from '../../shared/components/plan-badge/plan-badge';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
 
 // /admin/users — every account and its company, for the super user.
 @Component({
   selector: 'app-admin-users-page',
-  imports: [RouterLink, DatePipe, Icon, Modal, PageHeader, InrPipe],
+  imports: [RouterLink, DatePipe, Icon, Modal, PageHeader, PlanBadge, InrPipe],
   templateUrl: './admin-users.html',
   styleUrl: './admin-users.scss',
 })

@@ -508,6 +508,8 @@ export interface AdminUser {
   createdAt: string;
   company: { id: number; name: string; gstin: string | null };
   stats: { clients: number; items: number; invoices: number; billedTotal: number };
+  // The company's plan; null for admin accounts, which need none.
+  subscription: CurrentSubscription | null;
 }
 
 export interface AdminUserDetail {
@@ -516,4 +518,49 @@ export interface AdminUserDetail {
   clients: Client[];
   items: Item[];
   invoices: InvoiceListItem[];
+}
+
+// Subscription plans (prices in ₹, GST included).
+export interface Plan {
+  id: number;
+  code: string;
+  name: string;
+  price: number;
+  // 0 = never ends (the Free plan).
+  durationMonths: number;
+  // Excel/PDF downloads and sending PDFs.
+  canExport: boolean;
+}
+
+// none: never chose a plan (must choose on /plans) · trial: the free month · active: paid · free: trial or paid period over.
+export type SubscriptionStatus = 'none' | 'trial' | 'active' | 'free';
+
+export interface CurrentSubscription {
+  status: SubscriptionStatus;
+  plan: Plan | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  canExport: boolean;
+}
+
+export interface SubscriptionPayment {
+  id: number;
+  planName: string | null;
+  amount: number;
+  gstAmount: number;
+  currency: string;
+  status: 'created' | 'paid' | 'failed' | 'refunded';
+  paidAt: string | null;
+  createdAt: string;
+}
+
+// GET /api/subscription
+export interface SubscriptionOverview {
+  // Admin accounts use the app without a plan.
+  exempt: boolean;
+  subscription: CurrentSubscription;
+  trialPlan: Plan;
+  freePlan: Plan;
+  plans: Plan[];
+  payments: SubscriptionPayment[];
 }

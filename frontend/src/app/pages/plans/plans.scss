@@ -1,0 +1,127 @@
+@use 'breakpoints' as bp;
+
+.current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+
+  p {
+    margin: 0;
+    flex: 1 1 16rem;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+}
+
+.current--needed {
+  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--color-warning) 8%, var(--color-surface));
+  color: var(--color-warning);
+
+  p {
+    color: var(--color-text);
+  }
+}
+
+.plans {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  list-style: none;
+
+  @include bp.up(sm) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @include bp.up(xl) {
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  }
+}
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+
+  .btn {
+    width: 100%;
+    min-height: 44px;
+    margin-top: auto;
+  }
+}
+
+.plan--free,
+.plan--current {
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-primary);
+}
+
+.plan__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.plan__save {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
+  color: var(--color-success);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.plan__price {
+  display: grid;
+  margin: 0;
+
+  strong {
+    font-size: var(--text-3xl);
+  }
+
+  span {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+}
+
+.plan__features {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+
+  li {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+  }
+
+  app-icon {
+    flex: none;
+    margin-top: 2px;
+    color: var(--color-success);
+  }
+}
+
+.plan__off {
+  color: var(--color-text-muted);
+
+  app-icon {
+    color: var(--color-text-muted);
+  }
+}
+
+.capitalize {
+  text-transform: capitalize;
+}
