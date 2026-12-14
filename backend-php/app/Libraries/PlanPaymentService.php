@@ -23,6 +23,9 @@ class PlanPaymentService
     /** Plan prices include GST at 18%. */
     private const GST_RATE = 0.18;
 
+    /** Gateway name stored for demo payments (no real charge). */
+    public const DEMO_GATEWAY = 'demo';
+
     private readonly Payu $config;
     private readonly PayuGateway $gateway;
 
@@ -38,16 +41,43 @@ class PlanPaymentService
     }
 
     /**
-     * @return array{action: string, fields: array<string, string>}
+     * Demo payments (PayU not set up and PAYMENT_DEMO on): a plan is "bought" with no real charge.
+     */
+    public function demoEnabled(): bool
+    {
+        return $this->config->demoEnabled();
+    }
+
+    /**
+     * How plans are bought: 'payu', 'demo', or null (online payment is off).
+     */
+    public function mode(): ?string
+    {
+        return $this->enabled() ? 'payu' : ($this->demoEnabled() ? 'demo' : null);
+    }
+
+    /**
+     * PayU: records a 'created' payment and returns { mode: 'payu', action, fields }, the signed form to post.
+     * Demo: records a 'created' payment and returns { mode: 'demo', paymentId }; completeDemo() then pays it.
+     *
+     * @return array<string, mixed>
      */
     public function checkout(int $companyId, int $userId, string $planCode): array
     {
-        if (! $this->enabled()) {
+        $mode = $this->mode();
+        if ($mode === null) {
             throw new HttpError(503, 'Online payment is not available yet. Please try again later.');
         }
         $plan = model(PlanModel::class)->where('code', $planCode)->where('is_purchasable', 1)->first();
         if (! $plan) {
             throw new HttpError(400, 'This plan cannot be bought.');
+        }
+
+        if ($mode === 'demo') {
+            $id = $this->createPayment($companyId, $plan, self::DEMO_GATEWAY);
+            model(SubscriptionPaymentModel::class)->update($id, ['gateway_order_id' => 'DEMO' . $id . 'T' . strtoupper(bin2hex(random_bytes(4)))]);
+
+            return ['mode' => 'demo', 'paymentId' => $id];
         }
 
         $user    = model(UserModel::class)->select('name, email, phone')->find($userId) ?? [];
@@ -61,28 +91,19 @@ class PlanPaymentService
             throw new HttpError(400, 'Add your phone number in Settings before paying.');
         }
 
-        $amount   = round((float) $plan['price'], 2);
-        $payments = model(SubscriptionPaymentModel::class);
-        $id       = (int) $payments->insert([
-            'company_id' => $companyId,
-            'plan_id'    => (int) $plan['id'],
-            'amount'     => $amount,
-            'gst_amount' => round($amount - $amount / (1 + self::GST_RATE), 2),
-            'currency'   => 'INR',
-            'status'     => SubscriptionPaymentModel::CREATED,
-            'gateway'    => PayuGateway::NAME,
-        ]);
+        $id = $this->createPayment($companyId, $plan, PayuGateway::NAME);
         // Unique per attempt, letters and digits only, at most 25 characters.
         $txnid = 'LGP' . $id . 'T' . strtoupper(bin2hex(random_bytes(4)));
-        $payments->update($id, ['gateway_order_id' => $txnid]);
+        model(SubscriptionPaymentModel::class)->update($id, ['gateway_order_id' => $txnid]);
 
         $callback = self::appUrl() . 'api/subscription/payu/callback';
 
         return [
+            'mode'   => 'payu',
             'action' => $this->gateway->paymentUrl(),
             'fields' => $this->gateway->formFields([
                 'txnid'       => $txnid,
-                'amount'      => self::money($amount),
+                'amount'      => self::money((float) $plan['price']),
                 'productinfo' => self::clean('Gogna Books ' . $plan['name'] . ' plan', 100),
                 'firstname'   => self::clean((string) (($user['name'] ?? '') ?: ($company['name'] ?? '')), 60) ?: 'Customer',
                 'email'       => self::clean($email, 254),
@@ -91,6 +112,47 @@ class PlanPaymentService
                 'furl'        => $callback,
             ]),
         ];
+    }
+
+    /**
+     * Demo mode: marks the company's demo payment paid and starts the plan period. No money moves; the card
+     * details the customer typed never leave the browser.
+     */
+    public function completeDemo(int $companyId, int $paymentId): void
+    {
+        if (! $this->demoEnabled()) {
+            throw new HttpError(503, 'Demo payments are turned off.');
+        }
+        $payment = model(SubscriptionPaymentModel::class)
+            ->where('id', $paymentId)
+            ->where('company_id', $companyId)
+            ->where('gateway', self::DEMO_GATEWAY)
+            ->first();
+        if (! $payment) {
+            throw new HttpError(404, 'Payment not found.');
+        }
+        if ($payment['status'] === SubscriptionPaymentModel::PAID) {
+            return;
+        }
+        $this->markPaid($payment, 'DEMO' . $paymentId);
+    }
+
+    /**
+     * @param array<string, mixed> $plan
+     */
+    private function createPayment(int $companyId, array $plan, string $gateway): int
+    {
+        $amount = round((float) $plan['price'], 2);
+
+        return (int) model(SubscriptionPaymentModel::class)->insert([
+            'company_id' => $companyId,
+            'plan_id'    => (int) $plan['id'],
+            'amount'     => $amount,
+            'gst_amount' => round($amount - $amount / (1 + self::GST_RATE), 2),
+            'currency'   => 'INR',
+            'status'     => SubscriptionPaymentModel::CREATED,
+            'gateway'    => $gateway,
+        ]);
     }
 
     /**

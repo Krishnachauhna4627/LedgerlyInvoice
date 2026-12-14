@@ -45,6 +45,13 @@
         }
       }
 
+      @if (o.paymentMode === 'demo') {
+        <div class="panel panel__body current current--demo" role="note">
+          <app-icon name="alert-circle" [size]="20" />
+          <p><strong>Test mode.</strong> Online payment isn't connected yet. Buying a plan asks for card details but charges nothing, so you can try plans.</p>
+        </div>
+      }
+
       @if (startError()) {
         <div class="form-alert" role="alert">{{ startError() }}</div>
       }
@@ -141,3 +148,67 @@
     }
   }
 </div>
+
+<app-modal [open]="!!demoPlan()" title="Pay by card" size="sm" (closed)="closeDemo()">
+  @if (demoPlan(); as plan) {
+    <form class="pay-form" (submit)="$event.preventDefault(); payDemo()" novalidate>
+      <div class="pay-summary">
+        <span>{{ plan.name }} plan</span>
+        <strong>{{ plan.price | inr }}</strong>
+      </div>
+      <p class="pay-note">Test mode: no money is charged and card details are not stored or sent.</p>
+
+      @if (demoError()) {
+        <div class="form-alert" role="alert">{{ demoError() }}</div>
+      }
+
+      <div class="field">
+        <label class="field__label" for="card-number">Card number</label>
+        <input id="card-number" class="input" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456"
+          [value]="card().number" (input)="setCard('number', $event)"
+          [class.is-invalid]="cardTouched() && cardErrors().number" [attr.aria-invalid]="cardTouched() && !!cardErrors().number" />
+        @if (cardTouched() && cardErrors().number; as message) {
+          <span class="field__error">{{ message }}</span>
+        }
+      </div>
+
+      <div class="field">
+        <label class="field__label" for="card-name">Name on card</label>
+        <input id="card-name" class="input" autocomplete="cc-name" maxlength="60"
+          [value]="card().name" (input)="setCard('name', $event)"
+          [class.is-invalid]="cardTouched() && cardErrors().name" [attr.aria-invalid]="cardTouched() && !!cardErrors().name" />
+        @if (cardTouched() && cardErrors().name; as message) {
+          <span class="field__error">{{ message }}</span>
+        }
+      </div>
+
+      <div class="pay-row">
+        <div class="field">
+          <label class="field__label" for="card-expiry">Expiry (MM/YY)</label>
+          <input id="card-expiry" class="input" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY"
+            [value]="card().expiry" (input)="setCard('expiry', $event)"
+            [class.is-invalid]="cardTouched() && cardErrors().expiry" [attr.aria-invalid]="cardTouched() && !!cardErrors().expiry" />
+          @if (cardTouched() && cardErrors().expiry; as message) {
+            <span class="field__error">{{ message }}</span>
+          }
+        </div>
+        <div class="field">
+          <label class="field__label" for="card-cvv">CVV</label>
+          <input id="card-cvv" class="input" type="password" inputmode="numeric" autocomplete="cc-csc" placeholder="123"
+            [value]="card().cvv" (input)="setCard('cvv', $event)"
+            [class.is-invalid]="cardTouched() && cardErrors().cvv" [attr.aria-invalid]="cardTouched() && !!cardErrors().cvv" />
+          @if (cardTouched() && cardErrors().cvv; as message) {
+            <span class="field__error">{{ message }}</span>
+          }
+        </div>
+      </div>
+
+      <div class="pay-actions">
+        <button type="button" class="btn btn--outline" [disabled]="demoPaying()" (click)="closeDemo()">Cancel</button>
+        <button type="submit" class="btn btn--primary" [disabled]="demoPaying()">
+          {{ demoPaying() ? 'Paying…' : 'Pay ' + (plan.price | inr) }}
+        </button>
+      </div>
+    </form>
+  }
+</app-modal>

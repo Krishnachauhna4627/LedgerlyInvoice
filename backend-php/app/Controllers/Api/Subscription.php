@@ -35,7 +35,8 @@ class Subscription extends BaseController
 
     /**
      * POST /api/subscription/checkout { planCode } — records the payment and returns the signed PayU form
-     * ({ action, fields }) for the browser to post. PayU then sends the browser to payuCallback.
+     * ({ mode: 'payu', action, fields }) for the browser to post; PayU then sends the browser to payuCallback.
+     * In demo mode returns { mode: 'demo', paymentId } for demoPay.
      */
     public function checkout()
     {
@@ -49,6 +50,25 @@ class Subscription extends BaseController
         }
 
         return $this->json((new PlanPaymentService())->checkout($user->companyId, $user->id, $planCode), 201);
+    }
+
+    /**
+     * POST /api/subscription/demo-pay { paymentId } — demo mode only: "pays" a demo checkout with no real
+     * charge and starts the plan period. Answers with the updated overview.
+     */
+    public function demoPay()
+    {
+        $user = service('currentUser');
+        if ($user->isAdmin) {
+            throw new HttpError(400, "Admin accounts don't need a plan.");
+        }
+        $paymentId = $this->body()['paymentId'] ?? null;
+        if (! is_int($paymentId) || $paymentId <= 0) {
+            throw new HttpError(400, 'Payment not found.');
+        }
+        (new PlanPaymentService())->completeDemo($user->companyId, $paymentId);
+
+        return $this->json($this->overview());
     }
 
     /**
@@ -87,12 +107,14 @@ class Subscription extends BaseController
     {
         $companyId = $this->companyId();
         $plans     = model(PlanModel::class);
+        $payments  = new PlanPaymentService();
 
         return [
             // Admin accounts use the app without a plan.
             'exempt'       => service('currentUser')->isAdmin,
-            // Plans can be bought online (PayU is set up).
-            'canPayOnline' => (new PlanPaymentService())->enabled(),
+            // Plans can be bought online: with PayU, or in demo mode (no real charge).
+            'canPayOnline' => $payments->mode() !== null,
+            'paymentMode'  => $payments->mode(),
             'subscription' => (new SubscriptionService())->current($companyId),
             'trialPlan'    => PlanModel::toDto($plans->byCode(PlanModel::TRIAL)),
             'freePlan'     => PlanModel::toDto($plans->byCode(PlanModel::FREE)),

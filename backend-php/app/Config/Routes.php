@@ -28,6 +28,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->get('/', 'Subscription::show');
         $routes->post('free', 'Subscription::startFree');
         $routes->post('checkout', 'Subscription::checkout');
+        $routes->post('demo-pay', 'Subscription::demoPay');
     });
     // PayU posts payment results here: no login, the PayU hash is checked instead.
     $routes->post('subscription/payu/callback', 'Subscription::payuCallback');

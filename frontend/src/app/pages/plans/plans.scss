@@ -125,3 +125,52 @@
 .capitalize {
   text-transform: capitalize;
 }
+
+.current--demo {
+  border-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+  color: var(--color-primary);
+
+  p {
+    color: var(--color-text);
+  }
+}
+
+.pay-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pay-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+
+  strong {
+    font-size: var(--text-lg);
+  }
+}
+
+.pay-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.pay-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.pay-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}

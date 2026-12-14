@@ -61,4 +61,21 @@ final class PayuGatewayTest extends CIUnitTestCase
         $this->assertFalse($this->gateway()->verifyResponse(['key' => self::KEY, 'status' => 'success']));
         $this->assertFalse($this->gateway()->verifyResponse(['key' => 'other', 'hash' => 'x']));
     }
+
+    public function testDemoModeOnlyWhilePayuIsNotSetUp(): void
+    {
+        $config       = new Payu();
+        $config->key  = '';
+        $config->salt = '';
+        $config->demo = true;
+        $this->assertTrue($config->demoEnabled());
+
+        $config->demo = false;
+        $this->assertFalse($config->demoEnabled());
+
+        $config->demo = true;
+        $config->key  = self::KEY;
+        $config->salt = self::SALT;
+        $this->assertFalse($config->demoEnabled());
+    }
 }

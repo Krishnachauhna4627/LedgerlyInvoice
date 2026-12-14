@@ -554,18 +554,20 @@ export interface SubscriptionPayment {
   createdAt: string;
 }
 
-// POST /api/subscription/checkout: the signed PayU form the browser posts to `action`.
-export interface PlanCheckout {
-  action: string;
-  fields: Record<string, string>;
-}
+// POST /api/subscription/checkout: the signed PayU form the browser posts to `action`, or, in demo mode,
+// the payment to complete with POST /api/subscription/demo-pay.
+export type PlanCheckout =
+  | { mode: 'payu'; action: string; fields: Record<string, string> }
+  | { mode: 'demo'; paymentId: number };
 
 // GET /api/subscription
 export interface SubscriptionOverview {
   // Admin accounts use the app without a plan.
   exempt: boolean;
-  // Plans can be bought online (PayU is set up on the server).
+  // Plans can be bought online (PayU, or demo mode).
   canPayOnline: boolean;
+  // 'demo': PayU isn't set up yet; buying asks for card details but charges nothing.
+  paymentMode: 'payu' | 'demo' | null;
   subscription: CurrentSubscription;
   trialPlan: Plan;
   freePlan: Plan;

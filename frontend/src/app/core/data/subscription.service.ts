@@ -44,9 +44,17 @@ export class SubscriptionService {
     return this.http.post<PlanCheckout>('/api/subscription/checkout', { planCode });
   }
 
+  // Demo mode: completes a demo checkout (no real charge) and starts the plan period.
+  demoPay(paymentId: number): Observable<SubscriptionOverview> {
+    const token = this.auth.getToken();
+    return this.http
+      .post<SubscriptionOverview>('/api/subscription/demo-pay', { paymentId })
+      .pipe(tap((o) => this.remember(o, token)));
+  }
+
   // Leaves the app for PayU's payment page (a form post, as PayU requires). PayU sends the browser back to
   // /plans?payment=paid|failed|pending through the server's callback.
-  goToPayu(checkout: PlanCheckout): void {
+  goToPayu(checkout: { action: string; fields: Record<string, string> }): void {
     const form = document.createElement('form');
     form.method = 'POST';
     form.action = checkout.action;
