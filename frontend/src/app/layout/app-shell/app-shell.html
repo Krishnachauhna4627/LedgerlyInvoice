@@ -81,6 +81,12 @@
       </button>
     </div>
   }
+  @if (!user()?.isAdmin && subscription()?.status === 'none') {
+    <div class="plan-notice" role="status">
+      <span>You have <strong>no plan</strong> yet: purchases, payments, reports and ledgers need the free month or a paid plan.</span>
+      <a class="btn btn--primary btn--sm" routerLink="/plans">Choose a plan</a>
+    </div>
+  }
   @if (!user()?.isAdmin && subscription()?.status === 'free') {
     <div class="plan-notice" role="status">
       <span>You're on the <strong>Free plan</strong>: purchases, payments, reports and ledgers need a paid plan.</span>

@@ -19,8 +19,8 @@ export const routes: Routes = [
     data: { mode: 'reset' },
     loadComponent: () => import('./pages/auth/auth').then((m) => m.Auth),
   },
-  // Logged-in area: every child page renders inside the sidebar shell. A company that has never chosen
-  // a plan is sent to /plans first (planGuard); admin accounts need no plan.
+  // Logged-in area: every child page renders inside the sidebar shell. planGuard loads the company's plan;
+  // without one a company gets the Free plan's pages. Admin accounts need no plan.
   {
     path: '',
     canActivate: [authGuard],

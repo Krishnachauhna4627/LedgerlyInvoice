@@ -9,26 +9,25 @@ use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 
 /**
- * Use after 'auth' on business routes. A company that has never chosen a plan (no free month started, nothing bought)
- * gets 402 until it does; the frontend then opens /plans. Admin accounts need no plan.
+ * Use after 'auth' on business routes. Admin accounts need no plan.
+ *
+ * Plain 'subscription' lets every company in, with or without a plan: a company that has never chosen a plan
+ * gets the same access as the Free plan (dashboard, sale invoices, receipts, parties and products).
  *
  * 'subscription:paid' also needs full access (the free month or a paid plan): purchases, payments, reports and the
- * party / stock ledgers are not on the Free plan.
+ * party / stock ledgers are not on the Free plan, nor for a company without a plan. Those get 402.
  */
 class SubscriptionFilter implements FilterInterface
 {
     public function before(RequestInterface $request, $arguments = null)
     {
         $user = service('currentUser');
-        if ($user->isAdmin) {
+        if ($user->isAdmin || ! in_array('paid', (array) $arguments, true)) {
             return;
         }
         $status = (new SubscriptionService())->current($user->companyId)['status'];
-        if ($status === SubscriptionService::NONE) {
-            throw new HttpError(402, 'Please choose a plan to continue: start your free month or buy a plan.');
-        }
-        if (in_array('paid', (array) $arguments, true) && $status === SubscriptionService::FREE) {
-            throw new HttpError(402, 'This feature is available on paid plans. Buy a plan to use it.');
+        if ($status === SubscriptionService::NONE || $status === SubscriptionService::FREE) {
+            throw new HttpError(402, 'This feature is available on paid plans. Start your free month or buy a plan to use it.');
         }
     }
 

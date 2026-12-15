@@ -23,7 +23,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->put('me/password', 'Auth::changePassword', ['filter' => 'auth']);
     });
 
-    // The company's plan. No 'subscription' filter: a company without a plan uses these to choose one.
+    // The company's plan. No 'subscription' filter: every company can see its plan and choose one.
     $routes->group('subscription', ['filter' => 'auth'], static function (RouteCollection $routes) {
         $routes->get('/', 'Subscription::show');
         $routes->post('free', 'Subscription::startFree');

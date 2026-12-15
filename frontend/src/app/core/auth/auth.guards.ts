@@ -28,25 +28,22 @@ export const authGuard: CanActivateFn = () => {
   );
 };
 
-// Every logged-in page except /plans (use as canActivateChild of the shell, after authGuard): a company that
-// has never chosen a plan goes to /plans first. Admin accounts need no plan.
-export const planGuard: CanActivateChildFn = (_route, state) => {
-  const auth = inject(AuthService);
-  const router = inject(Router);
-  if (auth.user()?.isAdmin || state.url.split(/[?#]/)[0] === '/plans') {
+// Every logged-in page (use as canActivateChild of the shell, after authGuard): loads the company's plan so the
+// shell's locks and notice are right. Never blocks: without a plan a company gets the Free plan's pages.
+export const planGuard: CanActivateChildFn = () => {
+  if (inject(AuthService).user()?.isAdmin) {
     return true;
   }
   return inject(SubscriptionService)
     .load()
     .pipe(
-      map((o) => (o.exempt || o.subscription.status !== 'none' ? true : router.createUrlTree(['/plans']))),
-      // Server unreachable: open the page; the server still refuses data without a plan (402 → /plans).
+      map(() => true),
       catchError(() => of(true)),
     );
 };
 
 // Pages not on the Free plan (purchases, payments, reports, party and stock ledgers). Put the feature's name in
-// route data `paidFeature` for the message. Free-plan companies go to /plans instead.
+// route data `paidFeature` for the message. Free-plan companies and those without a plan go to /plans instead.
 export const paidGuard: CanActivateFn = (route) => {
   const router = inject(Router);
   const toast = inject(ToastService);

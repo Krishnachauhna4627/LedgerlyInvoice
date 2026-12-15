@@ -69,7 +69,7 @@ export class SubscriptionService {
     form.submit();
   }
 
-  // The server said a plan is needed (402): load again next time.
+  // The server said a paid plan is needed (402): load again next time.
   forget(): void {
     this.overview.set(null);
     this.loadedFor = null;

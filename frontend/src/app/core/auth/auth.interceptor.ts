@@ -24,7 +24,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         auth.logout((err.error as { message?: string } | null)?.message ?? 'Your session has expired. Please log in again.');
         router.navigateByUrl('/login');
       }
-      // 402: the company hasn't chosen a plan yet. Send them to the plans page.
+      // 402: a paid feature, and the company is on the Free plan or has no plan. Send them to the plans page.
       if (err instanceof HttpErrorResponse && err.status === 402 && token) {
         subscriptions.forget();
         if (!router.url.startsWith('/plans')) router.navigateByUrl('/plans');

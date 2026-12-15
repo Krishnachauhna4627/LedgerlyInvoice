@@ -10,7 +10,7 @@ use DateTimeZone;
 
 /**
  * Which plan a company is on. Statuses:
- * - none:   never chose a plan. Must start the free month or buy a plan before using the app (SubscriptionFilter).
+ * - none:   never chose a plan. Same access as Free (SubscriptionFilter) until it starts the free month or buys a plan.
  * - trial:  the free month, full access.
  * - active: a paid period, full access.
  * - free:   trial or paid period over: create and view only, no Excel/PDF downloads and no sending PDFs.
