@@ -119,7 +119,7 @@ abstract class BaseController extends Controller
             $data = self::cleanFields($data, [$field => $steps]);
         }
 
-        if (! $this->validateData($data, $group)) {
+        if (! $this->validateData(self::nanToText($data), $group)) {
             // Wildcard rules report 'lines.*.field' when the list has no entries; the list's own rule covers that.
             $errors += array_filter($this->validator->getErrors(), static fn (string $field): bool => ! str_contains($field, '*'), ARRAY_FILTER_USE_KEY);
         }
@@ -172,6 +172,25 @@ abstract class BaseController extends Controller
      *
      * @return array<string, mixed>
      */
+    /**
+     * NaN (from the 'number' cleaners) as the text 'NaN' for the validator: js_number still rejects it, and
+     * CodeIgniter casts a failing value to string for its message, which PHP 8.5 turns into an error for NaN.
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function nanToText(array $data): array
+    {
+        array_walk_recursive($data, static function (&$value): void {
+            if (is_float($value) && is_nan($value)) {
+                $value = 'NaN';
+            }
+        });
+
+        return $data;
+    }
+
     private static function cleanFields(array $data, array $fieldSteps): array
     {
         foreach ($fieldSteps as $field => $steps) {

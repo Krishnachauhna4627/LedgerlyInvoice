@@ -79,8 +79,15 @@ class LedgerlyRules
      */
     public function iso_date($value, ?string $params = null): bool
     {
-        return ($value === null && $params === 'nullable')
-            || (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1);
+        if ($value === null && $params === 'nullable') {
+            return true;
+        }
+
+        // A real calendar day: MySQL (non-strict) would store 2026-02-30 as 0000-00-00.
+        return is_string($value)
+            && preg_match('/^(\d{4})-(\d{2})-(\d{2})\z/', $value, $m) === 1
+            && (int) $m[1] >= 1
+            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
     }
 
     /**

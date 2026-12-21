@@ -90,6 +90,10 @@ class Clients extends BaseController
         if ($db->table('receipts')->where('client_id', $row['id'])->countAllResults() > 0) {
             throw new HttpError(409, 'This party has receipts. Delete their receipts first.');
         }
+        // Its invoices would lose their party, and what it owes would drop out of the balances.
+        if ($db->table('invoices')->where('client_id', $row['id'])->countAllResults() > 0) {
+            throw new HttpError(409, 'This party has invoices. Delete their invoices first.');
+        }
         // Purchases and payments would lose their party (and drop out of every ledger) too.
         if ($db->table('purchases')->where('client_id', $row['id'])->countAllResults() > 0) {
             throw new HttpError(409, 'This party has purchases. Delete their purchases first.');
