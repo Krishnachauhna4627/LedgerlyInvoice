@@ -12,9 +12,16 @@
   <button type="button" class="btn btn--outline btn--sm" [disabled]="!ledger() || pdfBusy()" (click)="sharePdf()">
     <app-icon name="send" [size]="16" /> Share PDF
   </button>
-  <button type="button" class="btn btn--primary btn--sm" [disabled]="!ledger()" (click)="receiptOpen.set(true)">
-    <app-icon name="plus" [size]="16" /> Record Receipt
-  </button>
+  @if (ledger()?.client?.partyType === 'expense') {
+    <!-- An expense head is paid, never received from: payments are entered on the Payments page. -->
+    <a class="btn btn--primary btn--sm" routerLink="/payments">
+      <app-icon name="plus" [size]="16" /> Record Payment
+    </a>
+  } @else {
+    <button type="button" class="btn btn--primary btn--sm" [disabled]="!ledger()" (click)="receiptOpen.set(true)">
+      <app-icon name="plus" [size]="16" /> Record Receipt
+    </button>
+  }
 </app-page-header>
 
 <div class="page-body">

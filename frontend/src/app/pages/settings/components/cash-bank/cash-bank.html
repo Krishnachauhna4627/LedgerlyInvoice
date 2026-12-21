@@ -1,4 +1,7 @@
 <div class="toolbar-actions no-print">
+  <button type="button" class="btn btn--primary btn--sm" (click)="openTransfer(null)">
+    <app-icon name="arrow-up-down" [size]="16" /> Deposit / Withdraw
+  </button>
   <button type="button" class="btn btn--outline btn--sm" title="Set opening balances on the Business Details tab" (click)="editOpenings.emit()">
     <app-icon name="settings" [size]="16" /> Opening balances
   </button>
@@ -80,8 +83,53 @@
           </tbody>
         </table>
       </div>
-      <p class="hint">Pick an account to see its book below. In = receipts from customers; Out = payments to vendors.</p>
+      <p class="hint">
+        Pick an account to see its book below. In = receipts from customers; Out = payments to vendors.
+        Cash deposited into or withdrawn from a bank moves money between accounts (Contra).
+      </p>
     </section>
+
+    @if (transfers().length) {
+      <section class="panel no-print" aria-labelledby="cb-transfers">
+        <h2 id="cb-transfers" class="panel-title">Deposits, withdrawals & transfers</h2>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Vch No</th>
+                <th scope="col">Entry</th>
+                <th scope="col" class="num">Amount</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of transfers(); track t.id) {
+                <tr>
+                  <td class="nowrap">{{ formatDmy(t.transferDate) }}</td>
+                  <td>{{ t.transferNumber }}</td>
+                  <td>
+                    {{ transferLabel(t) }}
+                    @if (t.reference) {
+                      <span class="muted"> · {{ t.reference }}</span>
+                    }
+                  </td>
+                  <td class="num">{{ t.amount | inr }}</td>
+                  <td class="row-actions">
+                    <button type="button" class="icon-button" [attr.aria-label]="'Edit voucher ' + t.transferNumber" (click)="openTransfer(t)">
+                      <app-icon name="pencil" [size]="16" />
+                    </button>
+                    <button type="button" class="icon-button icon-button--danger" [attr.aria-label]="'Delete voucher ' + t.transferNumber" (click)="deleting.set(t)">
+                      <app-icon name="trash" [size]="16" />
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
 
     @if (ledger(); as l) {
       <div [class.is-loading]="loading()">
@@ -90,3 +138,25 @@
     }
   }
 </div>
+
+<app-modal [open]="transferOpen()" [title]="editingTransfer() ? 'Edit deposit / withdrawal' : 'Deposit / Withdraw'" (closed)="transferOpen.set(false)">
+  @if (transferOpen()) {
+    <app-cash-transfer-form [transfer]="editingTransfer()" (saved)="onTransferSaved()" (cancelled)="transferOpen.set(false)"
+      (addBank)="transferOpen.set(false); editOpenings.emit()" />
+  }
+</app-modal>
+
+<app-modal [open]="!!deleting()" title="Delete entry?" size="sm" (closed)="deleting.set(null)">
+  @if (deleting(); as t) {
+    <p class="confirm-text">
+      <strong>{{ transferLabel(t) }}</strong> of <strong>{{ t.amount | inr }}</strong> on {{ formatDmy(t.transferDate) }}
+      will be removed from the cash and bank books.
+    </p>
+    <div class="confirm-actions">
+      <button type="button" class="btn btn--outline" (click)="deleting.set(null)">Cancel</button>
+      <button type="button" class="btn btn--danger" [disabled]="deleteBusy()" (click)="confirmDelete()">
+        {{ deleteBusy() ? 'Deleting…' : 'Delete entry' }}
+      </button>
+    </div>
+  }
+</app-modal>

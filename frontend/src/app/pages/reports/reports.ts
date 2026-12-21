@@ -12,6 +12,7 @@ import { PERIODS, Period, periodRange } from '../../core/ui/dates';
 import { ToastService } from '../../core/ui/toast.service';
 import { Icon } from '../../shared/components/icon/icon';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { HeadsReport } from './components/heads-report/heads-report';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
 
 type PeriodChoice = Period | 'custom';
@@ -24,7 +25,7 @@ const noTax = (documentTax: number, value: number): number | '' => (documentTax 
 // Sales and purchases for a date range side by side (drafts are not sales), with GST-ready CSV exports.
 @Component({
   selector: 'app-reports-page',
-  imports: [PageHeader, Icon, InrPipe, RouterLink],
+  imports: [PageHeader, Icon, InrPipe, RouterLink, HeadsReport],
   templateUrl: './reports.html',
   styleUrl: './reports.scss',
 })

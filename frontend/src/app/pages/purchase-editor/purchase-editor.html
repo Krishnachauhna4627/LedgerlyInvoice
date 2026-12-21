@@ -102,6 +102,9 @@
               }
             </div>
 
+            <app-payment-mode-field class="span-all" idPrefix="pp-pay" kind="purchase"
+              [mode]="form.controls.paymentMode" [bankAccount]="form.controls.paymentBankAccountId" [bankAccounts]="bankAccounts()" />
+
             <div class="field span-all">
               <label class="field__label" for="pp-note">Note</label>
               <textarea id="pp-note" class="input" formControlName="note" rows="2" maxlength="500"
@@ -160,7 +163,7 @@
 
 <app-modal [open]="showClientDialog()" title="Add vendor" (closed)="showClientDialog.set(false)">
   @if (showClientDialog()) {
-    <app-client-form (saved)="onClientCreated($event)" (cancelled)="showClientDialog.set(false)" />
+    <app-client-form [types]="['party']" (saved)="onClientCreated($event)" (cancelled)="showClientDialog.set(false)" />
   }
 </app-modal>
 

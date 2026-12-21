@@ -198,6 +198,8 @@ abstract class BaseController extends Controller
             $value  = $data[$field] ?? null;
             foreach ($steps as $step) {
                 $value = self::clean($value, $exists, $step);
+                // Once a default fills a missing field, later steps (e.g. 'number') see it as given.
+                $exists = $exists || str_starts_with($step, 'default:');
             }
             $data[$field] = $value;
         }

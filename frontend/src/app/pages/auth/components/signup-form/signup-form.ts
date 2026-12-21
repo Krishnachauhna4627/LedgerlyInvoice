@@ -1,7 +1,8 @@
-import { Component, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, inject, output, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { toApiError } from '../../../../core/api/api-error';
+import { SignupDetails } from '../../../../core/auth/auth.models';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { NEW_PASSWORD_VALIDATORS, PASSWORD_HINT, PASSWORD_STRENGTH_MESSAGES } from '../../../../core/auth/password-rules';
 import { Modal } from '../../../../shared/components/modal/modal';
@@ -57,6 +58,22 @@ export class SignupForm {
   });
   protected readonly submitted = signal(false);
   protected readonly submitting = signal(false);
+  // Step 1 fills in the details and emails a code; step 2 enters the code and creates the account.
+  protected readonly step = signal<'details' | 'code'>('details');
+  protected readonly codeForm = inject(NonNullableFormBuilder).group({
+    code: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
+  });
+  protected readonly code = this.codeForm.controls.code;
+  protected readonly codeSubmitted = signal(false);
+  protected readonly codeError = signal<string | null>(null);
+  protected readonly sentTo = signal('');
+  // Seconds until another code may be asked for (the server allows one a minute).
+  protected readonly resendIn = signal(0);
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopTimer());
+  }
   protected readonly error = signal<string | null>(null);
   // Which legal document is open in the modal, if any.
   protected readonly legalDoc = signal<LegalDoc | null>(null);
@@ -82,26 +99,97 @@ export class SignupForm {
     this.legalDoc.set(null);
   }
 
+  private details(): SignupDetails {
+    const { acceptTerms, ...rest } = this.form.getRawValue();
+    const company = rest.company.trim();
+    return { ...rest, company, name: company };
+  }
+
+  // Step 1: check the details and email a code.
   protected submit(): void {
     this.submitted.set(true);
     if (this.form.invalid || this.submitting()) {
       return;
     }
+    this.sendCode();
+  }
+
+  protected sendCode(): void {
+    if (this.submitting() || this.resendIn() > 0) return;
     this.submitting.set(true);
     this.error.set(null);
-    const { acceptTerms, ...rest } = this.form.getRawValue();
-    const company = rest.company.trim();
-    this.auth.signup({ ...rest, company, name: company }).subscribe({
-      next: () => this.router.navigateByUrl('/dashboard'),
-      error: (err: unknown) => {
-        const { message, fieldErrors } = toApiError(err);
-        for (const [field, fieldMessage] of Object.entries(fieldErrors)) {
-          // The account's name is the company name here.
-          this.form.get(field === 'name' ? 'company' : field)?.setErrors({ server: fieldMessage });
-        }
-        this.error.set(message);
+    this.codeError.set(null);
+    const details = this.details();
+    this.auth.requestSignupCode(details).subscribe({
+      next: () => {
+        this.sentTo.set(details.email);
+        this.step.set('code');
+        this.code.reset('');
+        this.codeSubmitted.set(false);
         this.submitting.set(false);
+        this.startTimer();
       },
+      error: (err: unknown) => this.onError(err),
     });
+  }
+
+  // Step 2: create the account with the emailed code.
+  protected createAccount(): void {
+    this.codeSubmitted.set(true);
+    if (this.code.invalid || this.submitting()) return;
+    this.submitting.set(true);
+    this.codeError.set(null);
+    this.auth.signup({ ...this.details(), code: this.code.value.trim() }).subscribe({
+      next: () => this.router.navigateByUrl('/dashboard'),
+      error: (err: unknown) => this.onError(err),
+    });
+  }
+
+  // Back to the details (e.g. to fix a mistyped email); a new code is needed afterwards.
+  protected changeDetails(): void {
+    this.step.set('details');
+    this.codeError.set(null);
+  }
+
+  protected codeMessage(): string | null {
+    if (this.codeError()) return this.codeError();
+    if (!this.codeSubmitted() || !this.code.errors) return null;
+    return 'Enter the 6-digit code we emailed you.';
+  }
+
+  private onError(err: unknown): void {
+    const { message, fieldErrors } = toApiError(err);
+    this.submitting.set(false);
+    if (fieldErrors['code']) {
+      this.codeError.set(fieldErrors['code']);
+      return;
+    }
+    let detailsError = false;
+    for (const [field, fieldMessage] of Object.entries(fieldErrors)) {
+      // The account's name is the company name here.
+      const control = this.form.get(field === 'name' ? 'company' : field);
+      if (control) {
+        control.setErrors({ server: fieldMessage });
+        detailsError = true;
+      }
+    }
+    // A problem with the details (e.g. the username was just taken): show them again.
+    if (detailsError) this.step.set('details');
+    if (this.step() === 'code') this.codeError.set(message);
+    else this.error.set(message);
+  }
+
+  private startTimer(): void {
+    this.stopTimer();
+    this.resendIn.set(60);
+    this.timer = setInterval(() => {
+      this.resendIn.update((s) => Math.max(s - 1, 0));
+      if (this.resendIn() === 0) this.stopTimer();
+    }, 1000);
+  }
+
+  private stopTimer(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
   }
 }

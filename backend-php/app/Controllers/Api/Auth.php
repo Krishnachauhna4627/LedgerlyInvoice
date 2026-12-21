@@ -5,6 +5,7 @@ namespace App\Controllers\Api;
 use App\Controllers\BaseController;
 use App\Libraries\AuthService;
 use App\Libraries\RateLimit;
+use App\Libraries\SignupCodes;
 use Throwable;
 
 /**
@@ -26,10 +27,29 @@ class Auth extends BaseController
         $this->auth = new AuthService();
     }
 
+    /**
+     * Sign-up step 1: the whole form is checked (and username / email / phone must be free), then a 6-digit code
+     * is emailed. Nothing is created yet.
+     */
+    public function signupCode()
+    {
+        RateLimit::perIp('signup-code', $this->request->getIPAddress(), 10, 15 * MINUTE);
+        $data = $this->validated('signupDetails', self::PROFILE_CLEANERS + ['company' => ['trim']]);
+        $this->auth->sendSignupCode($data);
+
+        return $this->response->setJSON([
+            'message'          => "We've emailed a 6-digit code to {$data['email']}.",
+            'expiresInMinutes' => SignupCodes::VALID_SECONDS / 60,
+        ]);
+    }
+
+    /**
+     * Sign-up step 2: the same details plus the emailed code; creates the account and logs in.
+     */
     public function signup()
     {
         RateLimit::perIp('signup', $this->request->getIPAddress(), 30, HOUR);
-        $data = $this->validated('signup', self::PROFILE_CLEANERS + ['company' => ['trim']]);
+        $data = $this->validated('signup', self::PROFILE_CLEANERS + ['company' => ['trim'], 'code' => ['trim']]);
 
         return $this->response->setStatusCode(201)->setJSON($this->auth->signup($data));
     }

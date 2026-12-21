@@ -3,6 +3,7 @@
 namespace App\Libraries;
 
 use App\Exceptions\HttpError;
+use App\Models\BankAccountModel;
 use App\Models\ClientModel;
 use App\Models\CompanyModel;
 use App\Models\InvoiceModel;
@@ -179,6 +180,7 @@ class InvoiceService
             $this->db->table('invoices')->insert([...$invoice, 'paid_at' => $input['status'] === 'paid' ? new RawSql('CURRENT_TIMESTAMP') : null]);
             $id = (int) $this->db->insertID();
             $this->insertLines($id, $lineRows);
+            (new PaidOnSave())->syncInvoiceReceipt($companyId, $id);
             $this->db->transComplete();
         } catch (DatabaseException $e) {
             throw self::duplicateNumberError($e);
@@ -205,6 +207,7 @@ class InvoiceService
             $this->db->table('invoices')->where('id', $id)->update([...$invoice, 'paid_at' => $paidAt]);
             $this->db->table('invoice_items')->where('invoice_id', $id)->delete();
             $this->insertLines($id, $lineRows);
+            (new PaidOnSave())->syncInvoiceReceipt($companyId, $id);
             $this->db->transComplete();
         } catch (DatabaseException $e) {
             throw self::duplicateNumberError($e);
@@ -228,6 +231,11 @@ class InvoiceService
             'status'  => $status,
             'paid_at' => $status === 'paid' ? ($existing['paid_at'] ?? new RawSql('CURRENT_TIMESTAMP')) : null,
         ]);
+        // A cash / bank sale issued from a draft gets its receipt now (and loses it if put back to draft).
+        (new PaidOnSave())->syncInvoiceReceipt($companyId, $id);
+        if ($existing['client_id'] !== null && ($existing['status'] === 'draft') !== ($status === 'draft')) {
+            (new LedgerService())->settleInvoices((int) $existing['client_id']);
+        }
 
         return $this->getInvoice($companyId, $id);
     }
@@ -274,6 +282,9 @@ class InvoiceService
         } catch (HttpError) {
             throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'Choose a saved party.']);
         }
+        if (($client['party_type'] ?? 'party') !== 'party') {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'Choose a customer, not an expense or income head.']);
+        }
 
         // Place of supply is always the party's state; it can't be chosen on the invoice.
         $placeOfSupplyCode = $client['state_code'];
@@ -294,6 +305,8 @@ class InvoiceService
             'invoice_date'         => $input['invoiceDate'],
             'due_date'             => $input['dueDate'],
             'status'               => $input['status'],
+            'payment_mode'            => $input['paymentMode'],
+            'payment_bank_account_id' => $this->paymentBankAccountId($companyId, $input),
             'template'             => $input['template'],
             'reverse_charge'       => $input['reverseCharge'] ? 1 : 0,
             'place_of_supply_code' => $placeOfSupplyCode,
@@ -339,6 +352,9 @@ class InvoiceService
                 'quantity'       => $l['quantity'],
                 'unit'           => $l['unit'],
                 'unit_price'     => $l['unitPrice'],
+                'discount_type'  => $l['discountType'],
+                'discount_value' => $l['discountValue'],
+                'discount_amount' => $l['discountAmount'],
                 'gst_rate'       => $l['gstRate'],
                 'taxable_amount' => $l['taxableAmount'],
                 'cgst'           => $l['cgst'],
@@ -350,6 +366,24 @@ class InvoiceService
         }
 
         return [$invoice, $lineRows];
+    }
+
+    /**
+     * The bank account a bank sale was paid into: one of this company's, or null (counts in the primary account).
+     *
+     * @param array<string, mixed> $input
+     */
+    private function paymentBankAccountId(int $companyId, array $input): ?int
+    {
+        if ($input['paymentMode'] !== 'bank' || $input['paymentBankAccountId'] === null) {
+            return null;
+        }
+        $id = (int) $input['paymentBankAccountId'];
+        if (! model(BankAccountModel::class)->isOwned($companyId, $id)) {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['paymentBankAccountId' => 'Choose one of your bank accounts.']);
+        }
+
+        return $id;
     }
 
     /**

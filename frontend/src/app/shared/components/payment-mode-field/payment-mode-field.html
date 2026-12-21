@@ -1,0 +1,30 @@
+<fieldset class="payment">
+  <legend class="field__label">Payment</legend>
+  <div class="segmented" role="radiogroup" [attr.aria-describedby]="idPrefix() + '-hint'">
+    @for (o of options; track o.value) {
+      <label class="segmented__option" [class.is-active]="current() === o.value">
+        <input type="radio" class="sr-only" [formControl]="mode()" [value]="o.value" [name]="idPrefix() + '-mode'" />
+        {{ o.label }}
+      </label>
+    }
+  </div>
+
+  @if (current() === 'bank') {
+    @if (bankAccounts().length) {
+      <label class="sr-only" [for]="idPrefix() + '-bank'">Bank account</label>
+      <select class="input" [id]="idPrefix() + '-bank'" [formControl]="bankAccount()"
+        [class.is-invalid]="bankAccount().invalid && bankAccount().touched"
+        [attr.aria-invalid]="bankAccount().invalid && bankAccount().touched" [attr.aria-describedby]="idPrefix() + '-bank-error'">
+        @for (b of bankAccounts(); track b.id) {
+          <option [ngValue]="b.id">{{ b.bankName }}{{ b.accountNo ? ' ' + b.accountNo : '' }}</option>
+        }
+      </select>
+      @if (bankAccount().errors?.['server']; as message) {
+        <span [id]="idPrefix() + '-bank-error'" class="field__error">{{ message }}</span>
+      }
+    } @else {
+      <span class="hint-warn">No bank account saved yet: it will count in your bank book as "Bank". Add one in Settings → Business Details.</span>
+    }
+  }
+  <span [id]="idPrefix() + '-hint'" class="hint">{{ hint() }}</span>
+</fieldset>

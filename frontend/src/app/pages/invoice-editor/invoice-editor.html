@@ -143,6 +143,9 @@
                 <span id="inv-transport-hint" class="hint">Printed on the invoice when filled in.</span>
               }
             </div>
+            <app-payment-mode-field idPrefix="inv-pay" kind="sale"
+              [mode]="form.controls.paymentMode" [bankAccount]="form.controls.paymentBankAccountId"
+              [bankAccounts]="company()?.bankAccounts ?? []" />
             <label class="check">
               <input type="checkbox" formControlName="reverseCharge" />
               <span>Reverse charge applicable</span>
@@ -158,6 +161,7 @@
             [items]="items()"
             [amounts]="calculation().lines"
             [showTax]="gstApplies()"
+            [showDiscount]="true"
             [errorFor]="errorFor"
             (picked)="applyItem($event.index, $event.itemId)"
             (newItem)="newItemLine.set($event)"
@@ -188,7 +192,7 @@
 
 <app-modal [open]="showClientDialog()" title="Add party" (closed)="showClientDialog.set(false)">
   @if (showClientDialog()) {
-    <app-client-form (saved)="onClientCreated($event)" (cancelled)="showClientDialog.set(false)" />
+    <app-client-form [types]="['party']" (saved)="onClientCreated($event)" (cancelled)="showClientDialog.set(false)" />
   }
 </app-modal>
 

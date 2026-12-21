@@ -32,11 +32,16 @@ export interface PasswordChange {
   newPassword: string;
 }
 
-export interface SignupRequest {
+export interface SignupDetails {
   name: string;
   username: string;
   email: string;
   phone: string;
   company: string;
   password: string;
+}
+
+// Step 2 of sign-up: the same details plus the 6-digit code emailed in step 1.
+export interface SignupRequest extends SignupDetails {
+  code: string;
 }

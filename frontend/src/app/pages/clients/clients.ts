@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { ClientService } from '../../core/data/client.service';
 import { CompanyService } from '../../core/data/company.service';
-import { CashBankSummaryRow, Client, Company } from '../../core/data/models';
+import { CashBankSummaryRow, Client, Company, PARTY_TYPES, PartyType, isPartyOf } from '../../core/data/models';
 import { ReportService } from '../../core/data/report.service';
 import { cashBankAccountLabel } from '../../core/ledger/cash-bank-labels';
 import { createPartyListPdf } from '../../core/ledger/party-list-pdf';
@@ -67,13 +67,19 @@ export class Clients {
   protected readonly stateLabel = stateLabel;
   protected readonly pdfBusy = signal(false);
   protected readonly hasRows = computed(() => this.filtered().length > 0 || this.filteredCashBank().length > 0);
+  // Show everyone, or only customers / vendors, expense heads or income heads.
+  protected readonly typeFilter = signal<'all' | PartyType>('all');
+  protected readonly partyTypes = PARTY_TYPES;
   protected readonly filtered = computed(() => {
     const term = this.search().trim().toLowerCase();
-    if (!term) return this.clients();
-    return this.clients().filter((c) =>
-      [c.name, c.gstin, c.phone, c.email].some((value) => (value ?? '').toLowerCase().includes(term)),
+    const type = this.typeFilter();
+    return this.clients().filter(
+      (c) =>
+        (type === 'all' || (c.partyType ?? 'party') === type) &&
+        (!term || [c.name, c.gstin, c.phone, c.email].some((value) => (value ?? '').toLowerCase().includes(term))),
     );
   });
+  protected readonly headLabel = (c: Client) => (c.partyType === 'expense' ? 'Expense head' : c.partyType === 'income' ? 'Income head' : null);
 
   protected readonly page = paged(this.filtered);
 
@@ -81,7 +87,8 @@ export class Clients {
   protected readonly closingTotals = computed(() => {
     let receivable = 0;
     let payable = 0;
-    for (const c of this.filtered()) {
+    // Heads aren't owed or owing: what they show is money spent / earned.
+    for (const c of this.filtered().filter(isPartyOf(['party']))) {
       if (c.closingBalance > 0) receivable += c.closingBalance;
       else payable -= c.closingBalance;
     }
@@ -92,6 +99,7 @@ export class Clients {
     // A new search starts again from the first page.
     effect(() => {
       this.search();
+      this.typeFilter();
       this.page.reset();
     });
     this.load();

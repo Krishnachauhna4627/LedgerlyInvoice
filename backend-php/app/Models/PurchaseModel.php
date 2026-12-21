@@ -17,6 +17,7 @@ class PurchaseModel extends Model
     protected $returnType    = 'array';
     protected $allowedFields = [
         'company_id', 'purchase_number', 'client_id', 'vendor_name', 'vendor_gstin', 'vendor_state_code', 'purchase_date', 'note',
+        'payment_mode', 'payment_bank_account_id',
         'sub_total', 'total_cgst', 'total_sgst', 'total_igst', 'total_tax', 'grand_total',
     ];
 
@@ -84,10 +85,13 @@ class PurchaseModel extends Model
      */
     public function savePurchase(int $companyId, ?int $id, array $body): int
     {
-        $vendor = $this->db->table('clients')->select('id, name, gstin, state_code')
+        $vendor = $this->db->table('clients')->select('id, name, gstin, state_code, party_type')
             ->where('company_id', $companyId)->where('id', (int) $body['clientId'])->get()->getRowArray();
         if (! $vendor) {
             throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'Choose a saved vendor.']);
+        }
+        if ($vendor['party_type'] !== 'party') {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'Choose a vendor, not an expense or income head.']);
         }
         $company = $this->db->table('companies')->select('state_code, gstin')->where('id', $companyId)->get()->getRowArray();
         // IGST when the vendor is in another state than our business; CGST + SGST otherwise (or when a state is missing).
@@ -104,6 +108,8 @@ class PurchaseModel extends Model
             'vendor_state_code' => $vendor['state_code'],
             'purchase_date'     => $body['purchaseDate'],
             'note'              => $body['note'],
+            'payment_mode'      => $body['paymentMode'],
+            'payment_bank_account_id' => $this->paymentBankAccountId($companyId, $body),
             'sub_total'         => $sum('taxableAmount'),
             'total_cgst'        => $sum('cgst'),
             'total_sgst'        => $sum('sgst'),
@@ -144,6 +150,24 @@ class PurchaseModel extends Model
                 'total_tax'      => $l['totalTax'],
                 'line_total'     => $l['lineTotal'],
             ]);
+        }
+
+        return $id;
+    }
+
+    /**
+     * The bank account a bank purchase was paid from: one of this company's, or null (counts in the primary account).
+     *
+     * @param array<string, mixed> $body
+     */
+    private function paymentBankAccountId(int $companyId, array $body): ?int
+    {
+        if ($body['paymentMode'] !== 'bank' || $body['paymentBankAccountId'] === null) {
+            return null;
+        }
+        $id = (int) $body['paymentBankAccountId'];
+        if (! model(BankAccountModel::class)->isOwned($companyId, $id)) {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['paymentBankAccountId' => 'Choose one of your bank accounts.']);
         }
 
         return $id;
@@ -225,6 +249,9 @@ class PurchaseModel extends Model
             // When it was saved (ISO timestamp); the date above has no time.
             'createdAt'      => iso_timestamp($row['created_at'] ?? null),
             'note'           => $row['note'],
+            // 'credit' (pay later), or 'cash' / 'bank': paid on the spot, with a linked vendor payment.
+            'paymentMode'          => $row['payment_mode'] ?? 'credit',
+            'paymentBankAccountId' => isset($row['payment_bank_account_id']) ? (int) $row['payment_bank_account_id'] : null,
             'lines'          => $lines,
             'totals'         => [
                 'subTotal'   => (float) $row['sub_total'],

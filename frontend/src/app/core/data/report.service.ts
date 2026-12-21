@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CashBankLedger, CashBankSummaryRow, DashboardPeriod, DashboardSummary, PurchaseReport, SalesExportRow, SalesReport } from './models';
+import { CashBankLedger, CashBankSummaryRow, DashboardPeriod, DashboardSummary, PurchaseReport, SalesExportRow, SalesReport, HeadsReport } from './models';
 
 export interface DateRange {
   from?: string;
@@ -36,6 +36,11 @@ export class ReportService {
   // Cash and each bank account for the period: opening, in, out, closing.
   cashBank(range: DateRange): Observable<CashBankSummaryRow[]> {
     return this.http.get<CashBankSummaryRow[]>('/api/reports/cash-bank', { params: rangeParams(range) });
+  }
+
+  // Expenses & Income: what was paid to each expense head and received from each income head in the period.
+  heads(range: DateRange): Observable<HeadsReport> {
+    return this.http.get<HeadsReport>('/api/reports/heads', { params: rangeParams(range) });
   }
 
   // Cash book / one bank book with a running balance.

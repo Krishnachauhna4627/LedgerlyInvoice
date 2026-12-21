@@ -1,4 +1,32 @@
 <h1 class="title">Create your account</h1>
+
+@if (step() === 'code') {
+  <p class="subtitle">Check your email: we sent a 6-digit code to <strong>{{ sentTo() }}</strong>.</p>
+  <form class="form" [formGroup]="codeForm" (ngSubmit)="createAccount()" novalidate>
+    <div class="field">
+      <label class="field__label" for="signup-code">Email code</label>
+      <input id="signup-code" class="input code-input" formControlName="code" inputmode="numeric" autocomplete="one-time-code"
+        maxlength="6" placeholder="••••••" [class.is-invalid]="codeMessage()" [attr.aria-invalid]="!!codeMessage()"
+        aria-describedby="signup-code-hint" />
+      @if (codeMessage(); as message) {
+        <span id="signup-code-hint" class="field__error">{{ message }}</span>
+      } @else {
+        <span id="signup-code-hint" class="hint">The code works for 10 minutes. Check spam if you can't find it.</span>
+      }
+    </div>
+    <button type="submit" class="btn btn--primary btn--block" [disabled]="submitting()">
+      {{ submitting() ? 'Creating account…' : 'Verify & create account' }}
+    </button>
+    <div class="code-actions">
+      <button type="button" class="link" [disabled]="resendIn() > 0 || submitting()" (click)="sendCode()">
+        {{ resendIn() > 0 ? 'Resend code in ' + resendIn() + 's' : 'Resend code' }}
+      </button>
+      <button type="button" class="link" (click)="changeDetails()">Change email or details</button>
+    </div>
+  </form>
+}
+<!-- Hidden, not removed, during the code step: re-created inputs would lose the server's field errors. -->
+<div [hidden]="step() === 'code'">
 <p class="subtitle">Tell us about you and your business.</p>
 
 <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
@@ -125,9 +153,11 @@
   </div>
 
   <button type="submit" class="btn btn--primary btn--block" [disabled]="submitting()">
-    {{ submitting() ? 'Creating account…' : 'Create account' }}
+    {{ submitting() ? 'Sending code…' : 'Continue' }}
   </button>
+  <p class="hint center">We'll email you a code to confirm your address.</p>
 </form>
+</div>
 
 <p class="divider">Already have an account?</p>
 <button type="button" class="btn btn--ghost btn--block" (click)="loginRequested.emit()">Log in</button>

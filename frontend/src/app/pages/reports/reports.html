@@ -209,4 +209,8 @@
       }
     }
   }
+
+  @if (!rangeInvalid()) {
+    <app-heads-report [from]="from()" [to]="to()" />
+  }
 </div>

@@ -21,8 +21,9 @@ class VendorPaymentModel extends Model
     private function withBank(int $companyId): BaseBuilder
     {
         return $this->db->table('vendor_payments')
-            ->select('vendor_payments.*, bank.bank_name, bank.account_no')
+            ->select('vendor_payments.*, bank.bank_name, bank.account_no, pur.purchase_number AS linked_purchase_number')
             ->join('company_bank_accounts bank', 'bank.id = vendor_payments.bank_account_id', 'left')
+            ->join('purchases pur', 'pur.id = vendor_payments.purchase_id', 'left')
             ->where('vendor_payments.company_id', $companyId);
     }
 
@@ -95,6 +96,9 @@ class VendorPaymentModel extends Model
             'bankAccount'   => ReceiptModel::bankAccountDto($row),
             'amount'        => (float) $row['amount'],
             'reference'     => $row['reference'],
+            // Set when the payment was made by a cash / bank purchase: it changes with that bill, not on its own.
+            'purchaseId'     => isset($row['purchase_id']) ? (int) $row['purchase_id'] : null,
+            'purchaseNumber' => $row['linked_purchase_number'] ?? null,
         ];
     }
 

@@ -36,23 +36,43 @@ class Gst
     }
 
     /**
-     * Tax for one line. Intra-state GST is split into CGST + SGST; SGST takes the remainder so the
-     * two halves always add up to the line's tax exactly. Under reverse charge no GST is added:
-     * the taxable amount is the final amount.
+     * Line discount in rupees: discountType 'percent' (of quantity × rate) or 'amount' (rupees off the line),
+     * never more than the line's amount. Lines without a discount (purchases, older invoices) get 0.
      *
-     * @param array{quantity: float, unitPrice: float, gstRate: float} $line
+     * @param array<string, mixed> $line
+     */
+    public static function lineDiscount(array $line, float $gross): float
+    {
+        $value = (float) ($line['discountValue'] ?? 0);
+        if ($value <= 0 || $gross <= 0) {
+            return 0.0;
+        }
+        $discount = ($line['discountType'] ?? 'percent') === 'amount' ? self::round2($value) : self::round2($gross * $value / 100);
+
+        return min($discount, $gross);
+    }
+
+    /**
+     * Tax for one line, on its amount after discount (quantity × rate − discount). Intra-state GST is split into
+     * CGST + SGST; SGST takes the remainder so the two halves always add up to the line's tax exactly. Under
+     * reverse charge no GST is added: the taxable amount is the final amount.
      *
-     * @return array{taxableAmount: float, cgst: float, sgst: float, igst: float, totalTax: float, lineTotal: float}
+     * @param array{quantity: float, unitPrice: float, gstRate: float, discountType?: string, discountValue?: float} $line
+     *
+     * @return array{discountAmount: float, taxableAmount: float, cgst: float, sgst: float, igst: float, totalTax: float, lineTotal: float}
      */
     public static function calculateLine(array $line, bool $isInterState, bool $reverseCharge = false): array
     {
-        $taxableAmount = self::round2($line['quantity'] * $line['unitPrice']);
+        $gross          = self::round2($line['quantity'] * $line['unitPrice']);
+        $discountAmount = self::lineDiscount($line, $gross);
+        $taxableAmount  = self::round2($gross - $discountAmount);
         $totalTax      = $reverseCharge ? 0.0 : self::round2(($taxableAmount * $line['gstRate']) / 100);
         $cgst          = $isInterState ? 0.0 : self::round2($totalTax / 2);
         $sgst          = $isInterState ? 0.0 : self::round2($totalTax - $cgst);
         $igst          = $isInterState ? $totalTax : 0.0;
 
         return [
+            'discountAmount' => $discountAmount,
             'taxableAmount' => $taxableAmount,
             'cgst'          => $cgst,
             'sgst'          => $sgst,
@@ -101,6 +121,7 @@ class Gst
         $sum          = static fn (string $key): float => self::round2(array_reduce($calculated, static fn (float $total, array $line): float => $total + $line[$key], 0.0));
 
         $totals = [
+            'totalDiscount' => $sum('discountAmount'),
             'subTotal'  => $sum('taxableAmount'),
             'totalCgst' => $sum('cgst'),
             'totalSgst' => $sum('sgst'),

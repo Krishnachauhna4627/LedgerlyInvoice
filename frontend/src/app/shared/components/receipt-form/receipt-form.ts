@@ -5,7 +5,7 @@ import { RouterLink } from '@angular/router';
 import { toApiError } from '../../../core/api/api-error';
 import { ClientService } from '../../../core/data/client.service';
 import { CompanyService } from '../../../core/data/company.service';
-import { BankAccount, Client, Receipt, ReceiptInput, ReceiptMode } from '../../../core/data/models';
+import { BankAccount, Client, Receipt, ReceiptInput, ReceiptMode, isPartyOf } from '../../../core/data/models';
 import { ReceiptService } from '../../../core/data/receipt.service';
 import { bankAccountLabel } from '../../../core/receipts/receipt-labels';
 import { todayIso } from '../../../core/ui/dates';
@@ -66,7 +66,8 @@ export class ReceiptForm implements OnInit {
     inject(ClientService)
       .list()
       .subscribe({
-        next: (clients) => this.clients.set(clients),
+        // Received from customers and income heads; expense heads are paid from Payments.
+        next: (clients) => this.clients.set(clients.filter(isPartyOf(['party', 'income']))),
         error: (err: unknown) => this.error.set(toApiError(err).message),
       });
     inject(CompanyService)

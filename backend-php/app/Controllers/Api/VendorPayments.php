@@ -62,6 +62,7 @@ class VendorPayments extends BaseController
     public function update(string $id)
     {
         $existing = $this->payments->findOwnedDto($this->companyId(), $this->id($id));
+        self::refuseIfMadeByPurchase($existing);
         $row      = VendorPaymentModel::toRow($this->validatedBody());
         try {
             $this->payments->update($existing['id'], $row);
@@ -75,9 +76,22 @@ class VendorPayments extends BaseController
     public function delete(string $id)
     {
         $existing = $this->payments->findOwnedDto($this->companyId(), $this->id($id));
+        self::refuseIfMadeByPurchase($existing);
         $this->payments->delete($existing['id']);
 
         return $this->noContent();
+    }
+
+    /**
+     * A cash / bank purchase's payment follows its bill: change the purchase's payment instead.
+     *
+     * @param array<string, mixed> $payment the API shape
+     */
+    private static function refuseIfMadeByPurchase(array $payment): void
+    {
+        if ($payment['purchaseId'] !== null) {
+            throw new HttpError(409, "This payment was made by a cash / bank purchase. Change or delete purchase {$payment['purchaseNumber']} instead.");
+        }
     }
 
     private static function duplicateNumberError(DatabaseException $e): \Throwable
@@ -97,10 +111,14 @@ class VendorPayments extends BaseController
     private function validatedBody(): array
     {
         $body   = $this->validated('vendorPayment', self::CLEANERS);
-        $vendor = db_connect()->table('clients')->select('id, name')
+        $vendor = db_connect()->table('clients')->select('id, name, party_type')
             ->where('company_id', $this->companyId())->where('id', (int) $body['clientId'])->get()->getRowArray();
         if (! $vendor) {
             throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'Choose a saved vendor.']);
+        }
+        // Paid to a vendor or an expense head; an income head is received from, never paid.
+        if ($vendor['party_type'] === 'income') {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'An income head is received in Receipts, not paid.']);
         }
         $body = ['clientId' => (int) $vendor['id'], 'vendorName' => $vendor['name']] + $body;
         if ($body['mode'] !== 'bank' || $body['bankAccountId'] === null) {

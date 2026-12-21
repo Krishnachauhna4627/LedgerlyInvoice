@@ -77,3 +77,24 @@
     display: none !important;
   }
 }
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.confirm-text {
+  margin-bottom: var(--space-4);
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

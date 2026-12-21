@@ -1,16 +1,13 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, retry, throwError, timer } from 'rxjs';
-import { AuthResponse, LoginRequest, PasswordChange, ProfileUpdate, SignupRequest, User } from './auth.models';
+import { AuthResponse, LoginRequest, PasswordChange, ProfileUpdate, SignupDetails, SignupRequest, User } from './auth.models';
 
 const TOKEN_KEY = 'ledgerly.token';
 // The super user's own token, kept while they are logged in as another user (see loginAs).
 const ADMIN_TOKEN_KEY = 'ledgerly.adminToken';
-// When the user last used the app (ms timestamp), shared by all tabs so activity in one keeps the others open.
-const LAST_ACTIVITY_KEY = 'ledgerly.lastActivity';
-// Logged out after this long without using the app (see IdleLogout).
-export const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
-export const IDLE_LOGOUT_MESSAGE = 'You were logged out after 10 minutes without activity. Please log in again.';
+// Written by older versions for the 10-minute idle logout, which no longer exists; removed on start.
+const OLD_LAST_ACTIVITY_KEY = 'ledgerly.lastActivity';
 export const PASSWORD_CHANGED_MESSAGE = 'Your password was changed. Please log in again with your new password.';
 
 @Injectable({ providedIn: 'root' })
@@ -23,15 +20,11 @@ export class AuthService {
   readonly isImpersonating = computed(() => this.adminToken() !== null);
   readonly user = signal<User | null>(null);
   readonly isLoggedIn = computed(() => this.token() !== null);
-  // A message for the login page after being logged out (password changed, inactivity, …). Read once with takeNotice().
+  // A message for the login page after being logged out (password changed, another device, …). Read once with takeNotice().
   private readonly notice = signal<string | null>(null);
-  // This tab's last activity (ms), in case storage isn't available.
-  private lastActivity = 0;
 
   constructor() {
-    // Opening the site after being away (tab closed, computer asleep, logged in yesterday…): an idle
-    // session ends before any page decides where to go.
-    this.expireIfIdle();
+    writeToken(null, OLD_LAST_ACTIVITY_KEY);
   }
 
   getToken(): string | null {
@@ -42,6 +35,12 @@ export class AuthService {
     return this.http.post<AuthResponse>('/api/auth/login', body).pipe(map((res) => this.startSession(res)));
   }
 
+  // Sign-up step 1: checks the details (username, email and phone must be free) and emails a 6-digit code.
+  requestSignupCode(body: SignupDetails): Observable<{ message: string; expiresInMinutes: number }> {
+    return this.http.post<{ message: string; expiresInMinutes: number }>('/api/auth/signup/code', body);
+  }
+
+  // Sign-up step 2: creates the account with the emailed code and logs in.
   signup(body: SignupRequest): Observable<User> {
     return this.http.post<AuthResponse>('/api/auth/signup', body).pipe(map((res) => this.startSession(res)));
   }
@@ -63,30 +62,6 @@ export class AuthService {
     const notice = this.notice();
     this.notice.set(null);
     return notice;
-  }
-
-  // Records that the user is using the app (throttled by the caller).
-  markActive(): void {
-    this.lastActivity = Date.now();
-    writeValue(LAST_ACTIVITY_KEY, String(this.lastActivity));
-  }
-
-  // True when the session has gone unused for longer than IDLE_TIMEOUT_MS (in any tab).
-  // No record counts as expired: every login records activity, so a stored session without one is old
-  // (e.g. from before this check existed) and must log in again.
-  isIdleExpired(): boolean {
-    // The shared record (every tab keeps it fresh); this tab's own copy only when storage is blocked.
-    const stored = Number(readToken(LAST_ACTIVITY_KEY)) || 0;
-    const last = storageUnavailable ? this.lastActivity : stored;
-    return !last || Date.now() - last > IDLE_TIMEOUT_MS;
-  }
-
-  // Ends a stored session that has gone unused for too long, so no page (not even /login) treats the
-  // user as logged in. Returns true when it logged out.
-  expireIfIdle(): boolean {
-    if (!this.isLoggedIn() || !this.isIdleExpired()) return false;
-    this.logout(IDLE_LOGOUT_MESSAGE);
-    return true;
   }
 
   // False once another tab has logged out (the stored token is gone or replaced).
@@ -176,7 +151,6 @@ export class AuthService {
   }
 
   private startSession({ token, user }: AuthResponse): User {
-    this.markActive();
     this.token.set(token);
     this.user.set(user);
     writeToken(token);
@@ -211,8 +185,4 @@ function writeToken(token: string | null, key = TOKEN_KEY): void {
     // Storage unavailable — the session lasts until the tab is closed.
     storageUnavailable = true;
   }
-}
-
-function writeValue(key: string, value: string | null): void {
-  writeToken(value, key);
 }

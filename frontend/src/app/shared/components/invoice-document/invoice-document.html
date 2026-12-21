@@ -4,6 +4,7 @@
 @let gst = hasGst();
 <!-- Reverse charge: no GST is added, so tax columns and totals are hidden and the taxable amount is final. -->
 @let showTax = gst && !inv.reverseCharge;
+@let disc = hasDiscount();
 <article class="doc" [attr.aria-label]="(gst ? 'Tax invoice ' : 'Invoice ') + inv.invoiceNumber">
   <!--
     When printed, this table's head and foot repeat on every A4 page (browsers repeat <thead>/<tfoot>);
@@ -91,14 +92,16 @@
           <th>HSN/SAC</th>
           <th class="num">Qty</th>
           <th>Unit</th>
+          <th class="num">Rate (₹)</th>
+          @if (disc) {
+            <th class="num">Disc. (₹)</th>
+          }
           @if (showTax) {
-            <th class="num">Rate (₹)</th>
             <th class="num">GST %</th>
             <th class="num">Taxable (₹)</th>
             <th class="num">Tax (₹)</th>
             <th class="num">Total (₹)</th>
           } @else {
-            <th class="num">Rate (₹)</th>
             <th class="num">{{ gst ? 'Taxable (₹)' : 'Amount (₹)' }}</th>
           }
         </tr>
@@ -116,29 +119,37 @@
             <td>{{ line.hsnSac || '—' }}</td>
             <td class="num">{{ line.quantity | number: '1.0-3' }}</td>
             <td>{{ line.unit || '—' }}</td>
+            <td class="num">{{ (showTax || gst ? line.unitPrice : inclusiveRate(line)) | inr: false }}</td>
+            @if (disc) {
+              <td class="num">
+                {{ line.discountAmount ? (line.discountAmount | inr: false) : '—' }}
+                @if (line.discountAmount && line.discountType === 'percent') {
+                  <span class="narration">{{ line.discountValue }}%</span>
+                }
+              </td>
+            }
             @if (showTax) {
-              <td class="num">{{ line.unitPrice | inr: false }}</td>
               <td class="num">{{ line.gstRate }}%</td>
               <td class="num">{{ line.taxableAmount | inr: false }}</td>
               <td class="num">{{ line.totalTax | inr: false }}</td>
               <td class="num">{{ line.lineTotal | inr: false }}</td>
             } @else if (gst) {
-              <td class="num">{{ line.unitPrice | inr: false }}</td>
               <td class="num">{{ line.taxableAmount | inr: false }}</td>
             } @else {
-              <td class="num">{{ inclusiveRate(line) | inr: false }}</td>
               <td class="num">{{ line.lineTotal | inr: false }}</td>
             }
           </tr>
         }
         <!-- In <tbody>, not <tfoot>, so a multi-page print shows the total only once, after the last line. -->
         <tr class="total-row">
+          <td colspan="6">Total</td>
+          @if (disc) {
+            <td class="num">{{ inv.totals.totalDiscount ?? 0 | inr: false }}</td>
+          }
           @if (showTax) {
-            <td colspan="7">Total</td>
+            <td></td>
             <td class="num">{{ inv.totals.subTotal | inr: false }}</td>
             <td class="num">{{ inv.totals.totalTax | inr: false }}</td>
-          } @else {
-            <td colspan="6">Total</td>
           }
           <td class="num">{{ inv.totals.grandTotal | inr: false }}</td>
         </tr>
@@ -192,6 +203,10 @@
     </div>
 
     <dl class="totals">
+      @if (disc) {
+        <dt>Discount allowed</dt>
+        <dd>{{ inv.totals.totalDiscount ?? 0 | inr }}</dd>
+      }
       @if (showTax) {
       <dt>Sub-total</dt>
       <dd>{{ inv.totals.subTotal | inr }}</dd>

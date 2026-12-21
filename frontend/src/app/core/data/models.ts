@@ -1,3 +1,5 @@
+import type { DiscountType } from '../gst/gst';
+
 // Shapes returned by the backend API.
 
 export interface Company {
@@ -44,6 +46,8 @@ export type CompanyInput = Omit<Company, 'id' | 'signature' | 'bankName' | 'acco
 export interface Client {
   id: number;
   name: string;
+  // Customer / vendor, or an expense / income head (older servers leave it out: a customer / vendor).
+  partyType?: PartyType;
   address: string | null;
   stateCode: string;
   gstin: string | null;
@@ -62,7 +66,21 @@ export interface Client {
   closingBalance: number;
 }
 
-export type ClientInput = Omit<Client, 'id' | 'balance' | 'debit' | 'credit' | 'closingBalance'>;
+// stateCode may be null for a head: the server gives it the business's state.
+export type ClientInput = Omit<Client, 'id' | 'balance' | 'debit' | 'credit' | 'closingBalance' | 'stateCode'> & { stateCode: string | null };
+
+// A saved party is a customer / vendor, or an expense head (Salary, Rent paid…: paid from Payments) or an income
+// head (Rent received, Commission…: received in Receipts). Heads have no GST details; their ledger is their total.
+export type PartyType = 'party' | 'expense' | 'income';
+
+// Whether a party may be picked where only these kinds are allowed (older servers send no type: a customer / vendor).
+export const isPartyOf = (types: PartyType[]) => (c: Pick<Client, 'partyType'>): boolean => types.includes(c.partyType ?? 'party');
+
+export const PARTY_TYPES: { value: PartyType; label: string }[] = [
+  { value: 'party', label: 'Customer / Vendor' },
+  { value: 'expense', label: 'Expense head' },
+  { value: 'income', label: 'Income head' },
+];
 
 export type ReceiptMode = 'cash' | 'bank';
 
@@ -82,9 +100,15 @@ export interface Receipt {
   amount: number;
   // Short narration: cheque no., UPI ref, "part payment"…
   reference: string | null;
+  // Set when a cash / bank sale made this receipt: it changes with that invoice and can't be edited on its own.
+  invoiceId?: number | null;
+  invoiceNumber?: string | null;
 }
 
-export type ReceiptInput = Omit<Receipt, 'id' | 'clientName' | 'bankAccount'>;
+export type ReceiptInput = Omit<Receipt, 'id' | 'clientName' | 'bankAccount' | 'invoiceId' | 'invoiceNumber'>;
+
+// How a sale or purchase was paid: later (credit), or on the spot by cash or bank (a receipt / payment is made for it).
+export type PaymentMode = 'credit' | 'cash' | 'bank';
 
 // A purchase bill from a vendor, with the items bought (the "Purchases" page).
 export interface PurchaseLine {
@@ -120,11 +144,14 @@ export interface Purchase {
   createdAt?: string | null;
   // Optional — vendor's bill no., etc.
   note: string | null;
+  // Paid on the spot by cash / bank (with a linked payment), or credit (pay later).
+  paymentMode: PaymentMode;
+  paymentBankAccountId: number | null;
   lines: PurchaseLine[];
   totals: { subTotal: number; totalCgst: number; totalSgst: number; totalIgst: number; totalTax: number; grandTotal: number };
 }
 
-export type PurchaseInput = Pick<Purchase, 'purchaseNumber' | 'purchaseDate' | 'note'> & {
+export type PurchaseInput = Pick<Purchase, 'purchaseNumber' | 'purchaseDate' | 'note' | 'paymentMode' | 'paymentBankAccountId'> & {
   clientId: number;
   lines: Omit<PurchaseLine, 'taxableAmount' | 'cgst' | 'sgst' | 'igst' | 'totalTax' | 'lineTotal'>[];
 };
@@ -148,9 +175,12 @@ export interface VendorPayment {
   amount: number;
   // Short narration: cheque no., UPI ref, bill no.…
   reference: string | null;
+  // Set when a cash / bank purchase made this payment: it changes with that bill and can't be edited on its own.
+  purchaseId?: number | null;
+  purchaseNumber?: string | null;
 }
 
-export type VendorPaymentInput = Omit<VendorPayment, 'id' | 'createdAt' | 'bankAccount' | 'clientId' | 'vendorName'> & { clientId: number };
+export type VendorPaymentInput = Omit<VendorPayment, 'id' | 'createdAt' | 'bankAccount' | 'clientId' | 'vendorName' | 'purchaseId' | 'purchaseNumber'> & { clientId: number };
 
 export interface LedgerEntry {
   // Debit: sale, payment (we paid them). Credit: receipt (they paid us), purchase (their bill to us).
@@ -260,6 +290,9 @@ export interface InvoiceListItem {
   dueDate: string | null;
   status: InvoiceStatus;
   displayStatus: DisplayStatus;
+  // Paid on the spot by cash / bank (with a linked receipt), or credit (pay later).
+  paymentMode: PaymentMode;
+  paymentBankAccountId: number | null;
   clientId: number | null;
   clientName: string;
   clientGstin: string | null;
@@ -300,6 +333,10 @@ export interface InvoiceLine {
   quantity: number;
   unit: string | null;
   unitPrice: number;
+  // Discount: a % of quantity × rate, or rupees off the line; discountAmount is the rupees taken off (before GST).
+  discountType: DiscountType;
+  discountValue: number;
+  discountAmount: number;
   gstRate: number;
   taxableAmount: number;
   cgst: number;
@@ -320,6 +357,8 @@ export interface Invoice extends InvoiceListItem {
   seller: Omit<Company, 'id' | 'bankAccounts'>;
   client: { name: string; address: string | null; stateCode: string; gstin: string | null };
   totals: {
+    // Sum of line discounts (older servers leave it out); subTotal is already after them.
+    totalDiscount?: number;
     subTotal: number;
     totalCgst: number;
     totalSgst: number;
@@ -341,6 +380,8 @@ export interface InvoiceInput {
   reverseCharge: boolean;
   template: InvoiceTemplate;
   status: InvoiceStatus;
+  paymentMode: PaymentMode;
+  paymentBankAccountId: number | null;
   lines: {
     itemId: number | null;
     description: string;
@@ -349,6 +390,8 @@ export interface InvoiceInput {
     quantity: number;
     unit: string | null;
     unitPrice: number;
+    discountType: DiscountType;
+    discountValue: number;
     gstRate: number;
   }[];
 }
@@ -452,8 +495,30 @@ export interface CashBankSummaryRow extends CashBankAccount {
   closing: number;
 }
 
+// Contra entry between the business's own accounts: cash deposited into a bank ('deposit'), cash withdrawn
+// from a bank ('withdrawal') or bank to bank ('transfer'). Money out of one account and into the other.
+export type CashTransferKind = 'deposit' | 'withdrawal' | 'transfer';
+
+export interface CashTransfer {
+  id: number;
+  transferNumber: string;
+  transferDate: string;
+  createdAt?: string | null;
+  kind: CashTransferKind;
+  fromMode: ReceiptMode;
+  fromBankAccountId: number | null;
+  fromBankAccount: BankAccountRef | null;
+  toMode: ReceiptMode;
+  toBankAccountId: number | null;
+  toBankAccount: BankAccountRef | null;
+  amount: number;
+  reference: string | null;
+}
+export type CashTransferInput = Omit<CashTransfer, 'id' | 'createdAt' | 'kind' | 'fromBankAccount' | 'toBankAccount'>;
+
 export interface CashBankEntry {
-  type: 'receipt' | 'payment';
+  // transfer: a deposit, withdrawal or bank transfer (party is "Cash deposit" / "Cash withdrawal" / "Bank transfer").
+  type: 'receipt' | 'payment' | 'transfer';
   id: number;
   date: string;
   createdAt?: string | null;
@@ -574,4 +639,21 @@ export interface SubscriptionOverview {
   freePlan: Plan;
   plans: Plan[];
   payments: SubscriptionPayment[];
+}
+
+// Expenses & Income report: every head with its total for the period (0 when nothing was entered).
+export interface HeadTotal {
+  id: number;
+  name: string;
+  count: number;
+  amount: number;
+}
+
+export interface HeadsReport {
+  from: string | null;
+  to: string | null;
+  expenses: HeadTotal[];
+  income: HeadTotal[];
+  // net = income − expenses (negative when more was spent).
+  totals: { expenses: number; income: number; net: number };
 }

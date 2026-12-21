@@ -18,7 +18,7 @@
       [class.is-invalid]="errorFor('clientId')" [attr.aria-invalid]="!!errorFor('clientId')" aria-describedby="receipt-client-error">
       <option [ngValue]="null">Select party</option>
       @for (c of clients(); track c.id) {
-        <option [ngValue]="c.id">{{ c.name }}</option>
+        <option [ngValue]="c.id">{{ c.name }}{{ c.partyType === 'income' ? ' (income head)' : '' }}</option>
       }
     </select>
     @if (errorFor('clientId'); as message) {

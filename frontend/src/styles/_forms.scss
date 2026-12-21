@@ -69,3 +69,26 @@
     background: var(--color-primary-soft);
   }
 }
+
+// A number with its unit picker joined on the right (e.g. discount + % / ₹).
+.input-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+
+  > .input:first-child {
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+  }
+
+  > .input:last-child {
+    width: auto;
+    margin-left: -1px;
+    padding-inline: var(--space-2);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  }
+}
+
+// Small positive note under a field (e.g. "−₹100.00" discount).
+.field__note {
+  color: var(--color-success);
+  font-size: var(--text-xs);
+}

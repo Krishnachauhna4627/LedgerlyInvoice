@@ -3,6 +3,7 @@
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Libraries\Gst;
 use App\Libraries\InvoiceService;
 use Config\Validation;
 
@@ -21,6 +22,9 @@ class Invoices extends BaseController
         'reverseCharge'     => ['default:false'],
         'template'          => ['default:"classic"'],
         'status'            => ['default:"unpaid"'],
+        // Credit (pay later) unless the sale was paid on the spot by cash or into a bank account.
+        'paymentMode'          => ['default:"credit"'],
+        'paymentBankAccountId' => ['nullable_number'],
         'lines'             => [],
         'lines.*'           => [
             'itemId'      => ['nullable_number'],
@@ -30,6 +34,9 @@ class Invoices extends BaseController
             'quantity'    => ['number'],
             'unit'        => ['empty_to_null'],
             'unitPrice'   => ['number'],
+            // Per-line discount: % of quantity × rate, or rupees off the line.
+            'discountType'  => ['default:"percent"'],
+            'discountValue' => ['default:0', 'number'],
             'gstRate'     => ['number'],
         ],
     ];
@@ -96,12 +103,26 @@ class Invoices extends BaseController
     private function validatedInvoice(): array
     {
         return $this->validated('invoice', self::CLEANERS, static function (array $data, array $errors): array {
+            $more       = [];
             $datesValid = ! isset($errors['invoiceDate']) && ! isset($errors['dueDate']);
             if ($datesValid && $data['dueDate'] !== null && $data['dueDate'] < $data['invoiceDate']) {
-                return ['dueDate' => "Due date can't be before the invoice date."];
+                $more['dueDate'] = "Due date can't be before the invoice date.";
+            }
+            // A discount is at most 100%, or in rupees at most the line's quantity × rate.
+            foreach (is_array($data['lines'] ?? null) ? $data['lines'] : [] as $i => $line) {
+                $field = "lines.{$i}.discountValue";
+                if (! is_array($line) || isset($errors["lines.{$i}"]) || isset($errors[$field]) || isset($errors["lines.{$i}.discountType"]) || isset($errors["lines.{$i}.quantity"]) || isset($errors["lines.{$i}.unitPrice"])) {
+                    continue;
+                }
+                $value = (float) $line['discountValue'];
+                if ($line['discountType'] === 'percent' && $value > 100) {
+                    $more[$field] = 'Discount % must be 100 or less.';
+                } elseif ($line['discountType'] === 'amount' && $value > Gst::round2((float) $line['quantity'] * (float) $line['unitPrice'])) {
+                    $more[$field] = "Discount can't be more than the line amount.";
+                }
             }
 
-            return [];
+            return $more;
         });
     }
 

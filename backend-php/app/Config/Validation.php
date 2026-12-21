@@ -112,6 +112,13 @@ class Validation extends BaseConfig
     /**
      * @var array<string, array<string, mixed>>
      */
+    /**
+     * Sign-up step 1 (email a code): the sign-up form without the code. Set in the constructor.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    public array $signupDetails = [];
+
     public array $signup = self::PROFILE + [
         'company' => [
             'rules'  => ['string', 'required', 'max_length[150]'],
@@ -249,15 +256,29 @@ class Validation extends BaseConfig
     public array $purchase = [];
     public array $vendorPayment = [];
 
+    /**
+     * @var array<string, array<string, mixed>>
+     */
+    public array $cashTransfer = [];
+
     // Max length of the stored data URL (~180 KB image); the frontend resizes signatures well below this.
     public const MAX_SIGNATURE_LENGTH = 250000;
 
     public const INVOICE_STATUSES  = ['draft', 'unpaid', 'paid'];
+    // How a sale or purchase was paid: later (credit), or on the spot by cash or bank.
+    public const PAYMENT_MODES = ['credit', 'cash', 'bank'];
     public const INVOICE_TEMPLATES = ['classic', 'modern', 'minimal'];
 
     public function __construct()
     {
         parent::__construct();
+
+        // Step 2 adds the 6-digit code that was emailed (see SignupCodes).
+        $this->signupDetails = $this->signup;
+        $this->signup['code'] = [
+            'rules'  => ['string', 'regex_match[/^\d{6}$/]'],
+            'errors' => ['string' => 'Enter the 6-digit code we emailed you.', 'regex_match' => 'Enter the 6-digit code we emailed you.'],
+        ];
 
         $this->seller = [
             'name'      => self::requiredText('Business name', 150),
@@ -299,8 +320,13 @@ class Validation extends BaseConfig
         // GSTIN must start with the state code: checked in the Clients controller.
         $this->client = [
             'name'      => self::requiredText('Party name', 150),
+            'partyType' => [
+                'rules'  => ['in_list[party,expense,income]'],
+                'errors' => ['in_list' => 'Choose customer / vendor, expense head or income head.'],
+            ],
             'address'   => self::optionalText('Address', 1000),
-            'stateCode' => self::stateCode(false),
+            // Required for customers / vendors (checked in the Clients controller); heads take the business's state.
+            'stateCode' => self::stateCode(true),
             'gstin'     => self::GSTIN,
             'phone'     => self::OPTIONAL_PHONE,
             'email'     => self::OPTIONAL_EMAIL,
@@ -382,6 +408,12 @@ class Validation extends BaseConfig
             'reverseCharge'     => ['rules' => ['boolean']],
             'template' => self::oneOf(self::INVOICE_TEMPLATES),
             'status'   => self::oneOf(self::INVOICE_STATUSES),
+            'paymentMode' => [
+                'rules'  => ['in_list[' . implode(',', self::PAYMENT_MODES) . ']'],
+                'errors' => ['in_list' => 'Choose credit, cash or bank.'],
+            ],
+            // The business bank account a bank sale was paid into (checked in InvoiceService).
+            'paymentBankAccountId' => $this->receipt['bankAccountId'],
             'lines'    => [
                 'rules'  => ['list_size[1,200]'],
                 'errors' => ['list_size' => 'Add at least one product/service.'],
@@ -423,11 +455,49 @@ class Validation extends BaseConfig
                 'errors' => ['string' => 'Purchase date is required.', 'iso_date' => 'Purchase date must be a valid date.'],
             ],
             'note'  => self::optionalText('Note', 500),
+            'paymentMode'          => $this->invoice['paymentMode'],
+            'paymentBankAccountId' => $this->receipt['bankAccountId'],
             'lines' => [
                 'rules'  => ['list_size[1,200]'],
                 'errors' => ['list_size' => 'Add at least one item.'],
             ],
         ] + array_filter($this->invoice, static fn (string $key): bool => str_starts_with($key, 'lines.*.'), ARRAY_FILTER_USE_KEY);
+
+        // Per-line discount, invoices only (purchases are recorded as billed): % of quantity × rate, or rupees off.
+        // Over 100% or, in rupees, above the line's amount is refused in the Invoices controller.
+        $this->invoice['lines.*.discountType'] = [
+            'rules'  => ['in_list[percent,amount]'],
+            'errors' => ['in_list' => 'Choose % or ₹ for the discount.'],
+        ];
+        $this->invoice['lines.*.discountValue'] = [
+            'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[9999999999]'],
+            'errors' => [
+                'js_number'             => 'Discount must be a number.',
+                'greater_than_equal_to' => "Discount can't be negative.",
+                'less_than_equal_to'    => 'Discount is too large.',
+            ],
+        ];
+
+        // Contra entry: cash deposited into / withdrawn from a bank, or bank to bank (accounts checked in the controller).
+        $this->cashTransfer = [
+            'transferNumber' => self::requiredText('Voucher No.', 40),
+            'transferDate'   => [
+                'rules'  => ['string', 'iso_date'],
+                'errors' => ['string' => 'Date is required.', 'iso_date' => 'Date must be a valid date.'],
+            ],
+            'fromMode' => [
+                'rules'  => ['in_list[cash,bank]'],
+                'errors' => ['in_list' => 'Choose cash or bank.'],
+            ],
+            'fromBankAccountId' => $this->receipt['bankAccountId'],
+            'toMode'            => [
+                'rules'  => ['in_list[cash,bank]'],
+                'errors' => ['in_list' => 'Choose cash or bank.'],
+            ],
+            'toBankAccountId' => $this->receipt['bankAccountId'],
+            'amount'          => $this->receipt['amount'],
+            'reference'       => self::optionalText('Narration', 100),
+        ];
 
         $this->vendorPayment = [
             'paymentNumber' => self::requiredText('Payment No.', 40),

@@ -1,0 +1,106 @@
+<form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  @if (error()) {
+    <div class="form-alert" role="alert">{{ error() }}</div>
+  }
+
+  <div class="field">
+    <label class="field__label" for="transfer-kind">What happened? *</label>
+    <select id="transfer-kind" class="input" formControlName="kind"
+      [class.is-invalid]="errorFor('kind')" [attr.aria-invalid]="!!errorFor('kind')" aria-describedby="transfer-kind-error">
+      @for (k of kinds; track k.value) {
+        <option [value]="k.value">{{ k.label }}</option>
+      }
+    </select>
+    @if (errorFor('kind'); as message) {
+      <span id="transfer-kind-error" class="field__error">{{ message }}</span>
+    }
+  </div>
+
+  @if (!bankAccounts().length) {
+    <p class="hint-warn" role="alert">
+      Add your bank account in
+      <button type="button" class="link-button" (click)="addBank.emit()">Business Details</button> first.
+    </p>
+  }
+
+  <div class="row">
+    @if (needsFrom()) {
+      <div class="field">
+        <label class="field__label" for="transfer-from">{{ needsTo() ? 'From bank account *' : 'Withdrawn from *' }}</label>
+        <select id="transfer-from" class="input" formControlName="fromBankAccountId"
+          [class.is-invalid]="errorFor('fromBankAccountId')" [attr.aria-invalid]="!!errorFor('fromBankAccountId')" aria-describedby="transfer-from-error">
+          <option [ngValue]="null">Choose a bank account</option>
+          @for (a of bankAccounts(); track a.id) {
+            <option [ngValue]="a.id">{{ bankAccountLabel(a) }}</option>
+          }
+        </select>
+        @if (errorFor('fromBankAccountId'); as message) {
+          <span id="transfer-from-error" class="field__error">{{ message }}</span>
+        }
+      </div>
+    }
+    @if (needsTo()) {
+      <div class="field">
+        <label class="field__label" for="transfer-to">{{ needsFrom() ? 'To bank account *' : 'Deposited into *' }}</label>
+        <select id="transfer-to" class="input" formControlName="toBankAccountId"
+          [class.is-invalid]="errorFor('toBankAccountId')" [attr.aria-invalid]="!!errorFor('toBankAccountId')" aria-describedby="transfer-to-error">
+          <option [ngValue]="null">Choose a bank account</option>
+          @for (a of bankAccounts(); track a.id) {
+            <option [ngValue]="a.id">{{ bankAccountLabel(a) }}</option>
+          }
+        </select>
+        @if (errorFor('toBankAccountId'); as message) {
+          <span id="transfer-to-error" class="field__error">{{ message }}</span>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="row">
+    <div class="field">
+      <label class="field__label" for="transfer-amount">Amount (₹) *</label>
+      <input id="transfer-amount" class="input" type="number" formControlName="amount" min="0.01" step="0.01" inputmode="decimal"
+        [class.is-invalid]="errorFor('amount')" [attr.aria-invalid]="!!errorFor('amount')" aria-describedby="transfer-amount-error" />
+      @if (errorFor('amount'); as message) {
+        <span id="transfer-amount-error" class="field__error">{{ message }}</span>
+      }
+    </div>
+
+    <div class="field">
+      <label class="field__label" for="transfer-date">Date *</label>
+      <input id="transfer-date" class="input" type="date" formControlName="transferDate"
+        [class.is-invalid]="errorFor('transferDate')" [attr.aria-invalid]="!!errorFor('transferDate')" aria-describedby="transfer-date-error" />
+      @if (errorFor('transferDate'); as message) {
+        <span id="transfer-date-error" class="field__error">{{ message }}</span>
+      }
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="field">
+      <label class="field__label" for="transfer-number">Voucher No. *</label>
+      <input id="transfer-number" class="input" formControlName="transferNumber" maxlength="40" autocomplete="off"
+        [class.is-invalid]="errorFor('transferNumber')" [attr.aria-invalid]="!!errorFor('transferNumber')" aria-describedby="transfer-number-error" />
+      @if (errorFor('transferNumber'); as message) {
+        <span id="transfer-number-error" class="field__error">{{ message }}</span>
+      }
+    </div>
+
+    <div class="field">
+      <label class="field__label" for="transfer-reference">Short narration</label>
+      <input id="transfer-reference" class="input" formControlName="reference" maxlength="100" autocomplete="off"
+        placeholder="Optional — deposit slip, cheque no., ATM…"
+        [class.is-invalid]="errorFor('reference')" [attr.aria-invalid]="!!errorFor('reference')" aria-describedby="transfer-reference-error" />
+      @if (errorFor('reference'); as message) {
+        <span id="transfer-reference-error" class="field__error">{{ message }}</span>
+      }
+    </div>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="btn btn--outline" (click)="cancelled.emit()">Cancel</button>
+    <button type="submit" class="btn btn--primary" [disabled]="submitting()">
+      {{ submitting() ? 'Saving…' : transfer() ? 'Save changes' : 'Save entry' }}
+    </button>
+  </div>
+</form>

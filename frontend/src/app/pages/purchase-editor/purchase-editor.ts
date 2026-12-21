@@ -8,7 +8,7 @@ import { toApiError } from '../../core/api/api-error';
 import { ClientService } from '../../core/data/client.service';
 import { CompanyService } from '../../core/data/company.service';
 import { ItemService } from '../../core/data/item.service';
-import { Client, Item, PurchaseInput, PurchaseLine } from '../../core/data/models';
+import { BankAccount, Client, Item, PaymentMode, PurchaseInput, PurchaseLine, isPartyOf } from '../../core/data/models';
 import { PurchaseService } from '../../core/data/purchase.service';
 import { calculateLine, gstApplies, round2 } from '../../core/gst/gst';
 import { stateLabel } from '../../core/gst/gst-states';
@@ -20,6 +20,7 @@ import { ItemForm } from '../../shared/components/item-form/item-form';
 import { LineItems } from '../../shared/components/line-items/line-items';
 import { Modal } from '../../shared/components/modal/modal';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { PaymentModeField } from '../../shared/components/payment-mode-field/payment-mode-field';
 import { PickerOption, SearchPicker } from '../../shared/components/search-picker/search-picker';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
 
@@ -47,7 +48,7 @@ const FIELD_REQUIRED: Record<string, string> = {
 // What was paid for it is recorded separately on /payments.
 @Component({
   selector: 'app-purchase-editor-page',
-  imports: [ReactiveFormsModule, RouterLink, Icon, InrPipe, PageHeader, Modal, ItemForm, LineItems, SearchPicker, ClientForm],
+  imports: [ReactiveFormsModule, RouterLink, Icon, InrPipe, PageHeader, Modal, ItemForm, LineItems, SearchPicker, ClientForm, PaymentModeField],
   templateUrl: './purchase-editor.html',
   styleUrl: './purchase-editor.scss',
 })
@@ -87,8 +88,12 @@ export class PurchaseEditor {
     clientId: this.fb.control<number | null>(null, Validators.required),
     purchaseDate: [todayIso(), Validators.required],
     note: ['', Validators.maxLength(500)],
+    // Credit (pay later), or paid on the spot by cash / bank: then a payment is recorded with the bill.
+    paymentMode: this.fb.control<PaymentMode>('credit'),
+    paymentBankAccountId: this.fb.control<number | null>(null),
     lines: this.fb.array([this.lineGroup()]),
   });
+  protected readonly bankAccounts = signal<BankAccount[]>([]);
 
   private readonly value = toSignal(this.form.valueChanges.pipe(map(() => this.form.getRawValue())), {
     initialValue: this.form.getRawValue(),
@@ -142,11 +147,14 @@ export class PurchaseEditor {
       purchase: this.purchaseId ? this.service.get(this.purchaseId) : of(null),
       next: this.purchaseId ? of(null) : this.service.nextNumber().pipe(map((r) => r.purchaseNumber)),
     }).subscribe({
-      next: ({ items, clients, company, purchase, next }) => {
+      next: ({ items, clients: all, company, purchase, next }) => {
+        // Bills come from vendors only, never from expense / income heads.
+        const clients = all.filter(isPartyOf(['party']));
         this.items.set(items);
         this.clients.set(clients);
         this.companyStateCode.set(company.stateCode || null);
         this.companyGstin.set(company.gstin || null);
+        this.bankAccounts.set(company.bankAccounts ?? []);
         if (purchase) {
           const saved = clients.some((c) => c.id === purchase.clientId);
           this.oldVendorName.set(saved ? null : purchase.vendorName);
@@ -155,6 +163,8 @@ export class PurchaseEditor {
             clientId: saved ? purchase.clientId : null,
             purchaseDate: purchase.purchaseDate,
             note: purchase.note ?? '',
+            paymentMode: purchase.paymentMode ?? 'credit',
+            paymentBankAccountId: purchase.paymentBankAccountId ?? null,
           });
           this.lines.clear();
           for (const line of purchase.lines) this.lines.push(this.lineGroup(line));
@@ -257,6 +267,8 @@ export class PurchaseEditor {
       clientId: v.clientId!,
       purchaseDate: v.purchaseDate,
       note: v.note.trim() || null,
+      paymentMode: v.paymentMode,
+      paymentBankAccountId: v.paymentMode === 'bank' ? v.paymentBankAccountId : null,
       lines: v.lines.map((l) => ({
         itemId: l.itemId,
         description: l.description.trim(),

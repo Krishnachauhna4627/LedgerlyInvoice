@@ -54,3 +54,31 @@
   gap: var(--space-3);
   margin-top: var(--space-5);
 }
+
+.code-input {
+  font-size: var(--text-xl);
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+.code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+
+  .link {
+    min-height: 44px;
+
+    &:disabled {
+      color: var(--color-text-muted);
+      text-decoration: none;
+      cursor: default;
+    }
+  }
+}
+
+.center {
+  text-align: center;
+}

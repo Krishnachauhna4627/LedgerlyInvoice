@@ -214,26 +214,35 @@ class InvoicePdfWriter {
 
   private lines(): void {
     const { inv } = this;
+    // The Disc. column shows only when some line has a discount.
+    const disc = inv.lines.some((l) => (l.discountAmount ?? 0) > 0);
     const head: string[] = ['#', 'Particulars', 'HSN/SAC', 'Qty', 'Unit', 'Rate (₹)'];
+    if (disc) head.push('Disc. (₹)');
     if (this.showTax) head.push('GST %', 'Taxable (₹)', 'Tax (₹)', 'Total (₹)');
     else head.push(this.gst ? 'Taxable (₹)' : 'Amount (₹)');
 
     const body: RowInput[] = inv.lines.map((line, i) => {
       const particulars = line.narration ? `${line.description}\n${line.narration}` : line.description;
       const row: CellInput[] = [String(i + 1), particulars, line.hsnSac || '—', QTY.format(line.quantity), line.unit || '—'];
+      row.push(money(this.showTax || this.gst ? line.unitPrice : inclusiveRate(line)));
+      if (disc) {
+        const amount = line.discountAmount ?? 0;
+        row.push(!amount ? '—' : line.discountType === 'percent' ? `${money(amount)}\n${line.discountValue}%` : money(amount));
+      }
       if (this.showTax) {
-        row.push(money(line.unitPrice), `${line.gstRate}%`, money(line.taxableAmount), money(line.totalTax), money(line.lineTotal));
+        row.push(`${line.gstRate}%`, money(line.taxableAmount), money(line.totalTax), money(line.lineTotal));
       } else if (this.gst) {
-        row.push(money(line.unitPrice), money(line.taxableAmount));
+        row.push(money(line.taxableAmount));
       } else {
-        row.push(money(inclusiveRate(line)), money(line.lineTotal));
+        row.push(money(line.lineTotal));
       }
       return row;
     });
 
-    const total: CellInput[] = this.showTax
-      ? [{ content: 'Total', colSpan: 7 }, money(inv.totals.subTotal), money(inv.totals.totalTax), money(inv.totals.grandTotal)]
-      : [{ content: 'Total', colSpan: 6 }, money(inv.totals.grandTotal)];
+    const total: CellInput[] = [{ content: 'Total', colSpan: 6 }];
+    if (disc) total.push(money(inv.totals.totalDiscount ?? 0));
+    if (this.showTax) total.push('', money(inv.totals.subTotal), money(inv.totals.totalTax));
+    total.push(money(inv.totals.grandTotal));
 
     // Right-align numbers: Qty and every column from Rate on.
     const numeric: Record<number, { halign: 'right' }> = { 3: { halign: 'right' } };
@@ -258,6 +267,7 @@ class InvoicePdfWriter {
 
     // Totals box (right)
     const totals: [string, string][] = [];
+    if ((inv.totals.totalDiscount ?? 0) > 0) totals.push(['Discount allowed', rupees(inv.totals.totalDiscount ?? 0)]);
     if (this.showTax) {
       totals.push(['Sub-total', rupees(inv.totals.subTotal)]);
       if (inv.isInterState) {

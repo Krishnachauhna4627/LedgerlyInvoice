@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { toApiError } from '../../../core/api/api-error';
 import { ClientService } from '../../../core/data/client.service';
-import { Client, ClientInput } from '../../../core/data/models';
+import { Client, ClientInput, PARTY_TYPES, PartyType } from '../../../core/data/models';
 import { GST_STATES, GSTIN_PATTERN } from '../../../core/gst/gst-states';
 import { MOBILE_PATTERN, toMobileDigits } from '../../../core/ui/phone';
 import { ToastService } from '../../../core/ui/toast.service';
@@ -13,12 +13,17 @@ type Field = 'name' | 'address' | 'stateCode' | 'gstin' | 'phone' | 'email' | 'o
 const MESSAGES: Record<Field, Record<string, string>> = {
   name: { required: 'Party name is required.', maxlength: 'Party name is too long.' },
   address: { maxlength: 'Address is too long.' },
-  stateCode: { required: 'Choose a state.' },
+  stateCode: { stateRequired: 'Choose a state.' },
   gstin: { pattern: 'Enter a valid 15-character GSTIN.', stateMismatch: 'GSTIN must start with the selected state code.' },
   phone: { pattern: 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.' },
   email: { email: 'Enter a valid email address.', maxlength: 'Email is too long.' },
   openingAmount: { min: "Opening balance can't be negative.", max: 'Opening balance is too large.' },
 };
+
+// Customers / vendors need a state; heads take the business's own.
+function stateForParties(control: AbstractControl): ValidationErrors | null {
+  return control.parent?.get('partyType')?.value === 'party' && !control.value ? { stateRequired: true } : null;
+}
 
 // Same rules as the server: optional, 15-char format, first two digits = state code.
 function gstinValidator(control: AbstractControl): ValidationErrors | null {
@@ -41,15 +46,19 @@ export class ClientForm implements OnInit {
   private readonly toast = inject(ToastService);
 
   readonly client = input<Client | null>(null);
+  // Which kinds may be created here: the invoice / purchase editors allow only customers / vendors.
+  readonly types = input<PartyType[]>(['party', 'expense', 'income']);
   readonly saved = output<Client>();
   readonly cancelled = output();
 
   protected readonly states = GST_STATES;
+  protected readonly partyTypes = PARTY_TYPES;
   private readonly fb = inject(NonNullableFormBuilder);
   protected readonly form = this.fb.group({
+    partyType: this.fb.control<PartyType>('party'),
     name: ['', [Validators.required, Validators.maxLength(150)]],
     address: ['', Validators.maxLength(1000)],
-    stateCode: ['', Validators.required],
+    stateCode: ['', stateForParties],
     gstin: ['', gstinValidator],
     phone: ['', Validators.pattern(MOBILE_PATTERN)],
     email: ['', [Validators.email, Validators.maxLength(254)]],
@@ -66,12 +75,23 @@ export class ClientForm implements OnInit {
     this.form.controls.stateCode.valueChanges
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.form.controls.gstin.updateValueAndValidity());
+    this.form.controls.partyType.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((type) => {
+        this.isHead.set(type !== 'party');
+        this.form.controls.stateCode.updateValueAndValidity();
+      });
   }
+
+  // Expense / income heads: just a name (and opening balance); no GST or contact details.
+  protected readonly isHead = signal(false);
 
   ngOnInit(): void {
     const c = this.client();
+    if (!c) this.form.controls.partyType.setValue(this.types()[0]);
     if (c) {
       this.form.setValue({
+        partyType: c.partyType ?? 'party',
         name: c.name,
         address: c.address ?? '',
         stateCode: c.stateCode,
@@ -104,13 +124,16 @@ export class ClientForm implements OnInit {
     this.submitted.set(true);
     if (this.form.invalid || this.submitting()) return;
     const v = this.form.getRawValue();
+    const head = v.partyType !== 'party';
     const input: ClientInput = {
+      partyType: v.partyType,
       name: v.name.trim(),
-      address: v.address.trim() || null,
-      stateCode: v.stateCode,
-      gstin: v.gstin.trim().toUpperCase() || null,
-      phone: v.phone || null,
-      email: v.email.trim().toLowerCase() || null,
+      // A head keeps only its name; the server gives it the business's state.
+      address: head ? null : v.address.trim() || null,
+      stateCode: v.stateCode || null,
+      gstin: head ? null : v.gstin.trim().toUpperCase() || null,
+      phone: head ? null : v.phone || null,
+      email: head ? null : v.email.trim().toLowerCase() || null,
       openingBalance: (v.openingType === 'advance' ? -1 : 1) * (Number(v.openingAmount) || 0),
     };
     const existing = this.client();
@@ -118,7 +141,8 @@ export class ClientForm implements OnInit {
     this.error.set(null);
     (existing ? this.clients.update(existing.id, input) : this.clients.create(input)).subscribe({
       next: (client) => {
-        this.toast.success(existing ? 'Party updated' : 'Party added');
+        const what = head ? (v.partyType === 'expense' ? 'Expense head' : 'Income head') : 'Party';
+        this.toast.success(existing ? `${what} updated` : `${what} added`);
         this.saved.emit(client);
       },
       error: (err: unknown) => {

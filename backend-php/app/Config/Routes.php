@@ -14,6 +14,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
     $routes->get('health', 'Health::index');
 
     $routes->group('auth', static function (RouteCollection $routes) {
+        $routes->post('signup/code', 'Auth::signupCode');
         $routes->post('signup', 'Auth::signup');
         $routes->post('login', 'Auth::login');
         $routes->post('forgot-password', 'Auth::forgotPassword');
@@ -96,12 +97,22 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->delete('(:segment)', 'VendorPayments::delete/$1');
     });
 
+    // Cash deposited into / withdrawn from a bank, and bank-to-bank transfers (shown in the cash & bank books).
+    $routes->group('cash-transfers', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
+        $routes->get('/', 'CashTransfers::index');
+        $routes->get('next-number', 'CashTransfers::nextNumber');
+        $routes->post('/', 'CashTransfers::create');
+        $routes->put('(:segment)', 'CashTransfers::update/$1');
+        $routes->delete('(:segment)', 'CashTransfers::delete/$1');
+    });
+
     $routes->group('reports', ['filter' => ['auth', 'subscription']], static function (RouteCollection $routes) {
         $routes->get('dashboard', 'Reports::dashboard');
         $routes->get('sales', 'Reports::sales', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('sales/export', 'Reports::salesExport', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('purchases', 'Reports::purchases', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('cash-bank', 'Reports::cashBank');
+        $routes->get('heads', 'Reports::heads');
         $routes->get('cash-bank/(:segment)', 'Reports::cashBankLedger/$1');
     });
 

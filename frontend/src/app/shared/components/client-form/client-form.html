@@ -3,8 +3,29 @@
     <div class="form-alert" role="alert">{{ error() }}</div>
   }
 
+  @if (types().length > 1) {
+    <div class="field">
+      <label class="field__label" for="client-type">Type</label>
+      <select id="client-type" class="input" formControlName="partyType"
+        [class.is-invalid]="form.controls.partyType.errors?.['server']" aria-describedby="client-type-hint">
+        @for (t of partyTypes; track t.value) {
+          @if (types().includes(t.value)) {
+            <option [value]="t.value">{{ t.label }}</option>
+          }
+        }
+      </select>
+      @if (form.controls.partyType.errors?.['server']; as message) {
+        <span id="client-type-hint" class="field__error">{{ message }}</span>
+      } @else {
+        <span id="client-type-hint" class="hint">
+          {{ isHead() ? (form.controls.partyType.value === 'expense' ? 'e.g. Salary, Rent, Electricity: pay it from Payments.' : 'e.g. Rent received, Commission: record it in Receipts.') : 'Someone you sell to or buy from.' }}
+        </span>
+      }
+    </div>
+  }
+
   <div class="field">
-    <label class="field__label" for="client-name">Party name *</label>
+    <label class="field__label" for="client-name">{{ isHead() ? 'Head name *' : 'Party name *' }}</label>
     <input id="client-name" class="input" formControlName="name" autocomplete="organization"
       [class.is-invalid]="errorFor('name')" [attr.aria-invalid]="!!errorFor('name')" aria-describedby="client-name-error" />
     @if (errorFor('name'); as message) {
@@ -12,6 +33,7 @@
     }
   </div>
 
+  @if (!isHead()) {
   <div class="row">
     <div class="field">
       <label class="field__label" for="client-phone">Mobile number</label>
@@ -75,6 +97,7 @@
       }
     </div>
   </div>
+  }
 
   <div class="row">
     <div class="field">
@@ -100,7 +123,7 @@
   <div class="actions">
     <button type="button" class="btn btn--outline" (click)="cancelled.emit()">Cancel</button>
     <button type="submit" class="btn btn--primary" [disabled]="submitting()">
-      {{ submitting() ? 'Saving…' : client() ? 'Save changes' : 'Add party' }}
+      {{ submitting() ? 'Saving…' : client() ? 'Save changes' : isHead() ? 'Add head' : 'Add party' }}
     </button>
   </div>
 </form>

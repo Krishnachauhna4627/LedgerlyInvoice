@@ -59,11 +59,12 @@ class Reports extends BaseController
         // Vendors: saved parties with purchases / payments, plus vendor names on old purchases / payments that aren't
         // linked to a party and match none. Customers: every other saved party (each party is counted once).
         // Explicit collation: the purchases tables and clients were created with different defaults on some servers.
-        $partyCount  = $db->table('clients')->where('company_id', $companyId)->countAllResults();
+        // Expense / income heads aren't customers or vendors.
+        $partyCount  = $db->table('clients')->where('company_id', $companyId)->where('party_type', 'party')->countAllResults();
         $vendorParty = $db->query(
-            'SELECT COUNT(*) AS n FROM clients c WHERE c.company_id = ? AND (
+            "SELECT COUNT(*) AS n FROM clients c WHERE c.company_id = ? AND c.party_type = 'party' AND (
                EXISTS (SELECT 1 FROM purchases p WHERE p.client_id = c.id)
-               OR EXISTS (SELECT 1 FROM vendor_payments vp WHERE vp.client_id = c.id))',
+               OR EXISTS (SELECT 1 FROM vendor_payments vp WHERE vp.client_id = c.id))",
             [$companyId],
         )->getRowArray();
         $vendorNames = $db->query(
@@ -176,7 +177,7 @@ class Reports extends BaseController
                SELECT c.opening_balance
                  + COALESCE((SELECT SUM(i.grand_total) FROM invoices i WHERE i.client_id = c.id AND i.status <> 'draft' AND i.invoice_date <= ?), 0)
                  - COALESCE((SELECT SUM(r.amount) FROM receipts r WHERE r.client_id = c.id AND r.receipt_date <= ?), 0) AS bal
-               FROM clients c WHERE c.company_id = ?) t",
+               FROM clients c WHERE c.company_id = ? AND c.party_type = 'party') t",
             [$date, $date, $companyId],
         )->getRowArray();
 
@@ -191,12 +192,13 @@ class Reports extends BaseController
     private static function payableAt(int $companyId, string $date): array
     {
         $row = db_connect()->query(
-            'SELECT SUM(GREATEST(bal, 0)) AS amount, SUM(bal > 0) AS count FROM (
+            "SELECT SUM(GREATEST(bal, 0)) AS amount, SUM(bal > 0) AS count FROM (
                SELECT vendor_name, SUM(amt) AS bal FROM (
                  SELECT vendor_name, grand_total AS amt FROM purchases WHERE company_id = ? AND purchase_date <= ?
                  UNION ALL
                  SELECT vendor_name, -amount AS amt FROM vendor_payments WHERE company_id = ? AND payment_date <= ?
-               ) u GROUP BY vendor_name) t',
+                   AND (client_id IS NULL OR client_id IN (SELECT id FROM clients WHERE party_type = 'party'))
+               ) u GROUP BY vendor_name) t",
             [$companyId, $date, $companyId, $date],
         )->getRowArray();
 
@@ -319,6 +321,61 @@ class Reports extends BaseController
     }
 
     /**
+     * Expenses & Income: every expense head (with what was paid to it) and income head (with what was received
+     * from it) in the date range, plus totals. Heads with nothing in the period are listed with 0.
+     */
+    public function heads()
+    {
+        $range     = $this->range();
+        $companyId = $this->companyId();
+        $period    = static function (string $dateColumn) use ($range): array {
+            $sql  = '';
+            $args = [];
+            foreach (['from' => '>=', 'to' => '<='] as $key => $op) {
+                if (isset($range[$key])) {
+                    $sql .= " AND {$dateColumn} {$op} ?";
+                    $args[] = $range[$key];
+                }
+            }
+
+            return [$sql, $args];
+        };
+        [$paidSql, $paidArgs]         = $period('vp.payment_date');
+        [$receivedSql, $receivedArgs] = $period('r.receipt_date');
+
+        $rows = db_connect()->query(
+            "SELECT c.id, c.name, c.party_type,
+               CASE c.party_type
+                 WHEN 'expense' THEN (SELECT COUNT(*) FROM vendor_payments vp WHERE vp.client_id = c.id{$paidSql})
+                 ELSE (SELECT COUNT(*) FROM receipts r WHERE r.client_id = c.id{$receivedSql}) END AS entries,
+               CASE c.party_type
+                 WHEN 'expense' THEN (SELECT COALESCE(SUM(vp.amount), 0) FROM vendor_payments vp WHERE vp.client_id = c.id{$paidSql})
+                 ELSE (SELECT COALESCE(SUM(r.amount), 0) FROM receipts r WHERE r.client_id = c.id{$receivedSql}) END AS amount
+             FROM clients c
+             WHERE c.company_id = ? AND c.party_type IN ('expense', 'income')
+             ORDER BY c.name, c.id",
+            [...$paidArgs, ...$receivedArgs, ...$paidArgs, ...$receivedArgs, $companyId],
+        )->getResultArray();
+
+        $heads = ['expense' => [], 'income' => []];
+        foreach ($rows as $row) {
+            $heads[$row['party_type']][] = ['id' => (int) $row['id'], 'name' => $row['name'], 'count' => (int) $row['entries'], 'amount' => Gst::round2((float) $row['amount'])];
+        }
+        $total   = static fn (array $list): float => Gst::round2(array_sum(array_column($list, 'amount')));
+        $expense = $total($heads['expense']);
+        $income  = $total($heads['income']);
+
+        return $this->json([
+            'from'     => $range['from'] ?? null,
+            'to'       => $range['to'] ?? null,
+            'expenses' => $heads['expense'],
+            'income'   => $heads['income'],
+            // Net = income − expenses (negative when more was spent).
+            'totals'   => ['expenses' => $expense, 'income' => $income, 'net' => Gst::round2($income - $expense)],
+        ]);
+    }
+
+    /**
      * Cash book or one bank book ('cash', 'bank-<id>', 'bank') for a date range, with a running balance.
      */
     public function cashBankLedger(string $key)
@@ -376,6 +433,7 @@ class Reports extends BaseController
                 'quantity'      => (float) $l['quantity'],
                 'unit'          => $l['unit'],
                 'unitPrice'     => (float) $l['unit_price'],
+                'discountAmount' => (float) ($l['discount_amount'] ?? 0),
                 'gstRate'       => (float) $l['gst_rate'],
                 'taxableAmount' => (float) $l['taxable_amount'],
                 'cgst'          => (float) $l['cgst'],

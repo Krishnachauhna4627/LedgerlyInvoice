@@ -2,7 +2,9 @@ import { Component, computed, inject, output, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toApiError } from '../../../../core/api/api-error';
 import { CompanyService } from '../../../../core/data/company.service';
-import { CashBankLedger, CashBankSummaryRow, Company } from '../../../../core/data/models';
+import { CashTransferService } from '../../../../core/data/cash-transfer.service';
+import { CashBankLedger, CashBankSummaryRow, CashTransfer, Company } from '../../../../core/data/models';
+import { bankAccountLabel } from '../../../../core/receipts/receipt-labels';
 import { DateRange, ReportService } from '../../../../core/data/report.service';
 import { cashBankAccountLabel, cashBankEntryType } from '../../../../core/ledger/cash-bank-labels';
 import { createCashBankPdf } from '../../../../core/ledger/cash-bank-pdf';
@@ -12,16 +14,18 @@ import { round2 } from '../../../../core/gst/gst';
 import { downloadCsv } from '../../../../core/ui/csv';
 import { financialYear, formatDmy } from '../../../../core/ui/dates';
 import { Icon } from '../../../../shared/components/icon/icon';
+import { Modal } from '../../../../shared/components/modal/modal';
 import { BalancePipe } from '../../../../shared/pipes/balance.pipe';
 import { InrPipe } from '../../../../shared/pipes/inr.pipe';
 import { CashBankDocument } from '../cash-bank-document/cash-bank-document';
+import { CashTransferForm } from '../cash-transfer-form/cash-transfer-form';
 
 // "Cash & Bank" tab of Business Details (/settings?tab=cash-bank): cash in hand and every bank account — opening,
 // money in (receipts), money out (payments to vendors) and closing for a period — and the chosen account's book
 // with a running (daily) balance, like a ledger.
 @Component({
   selector: 'app-cash-bank',
-  imports: [Icon, InrPipe, BalancePipe, CashBankDocument],
+  imports: [Icon, InrPipe, BalancePipe, CashBankDocument, Modal, CashTransferForm],
   templateUrl: './cash-bank.html',
   styleUrl: './cash-bank.scss',
 })
@@ -30,6 +34,7 @@ export class CashBank {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
+  private readonly cashTransfers = inject(CashTransferService);
   // "Opening balances" button: back to the details tab, where they are entered.
   readonly editOpenings = output();
 
@@ -39,6 +44,13 @@ export class CashBank {
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
   protected readonly pdfBusy = signal(false);
+  // Deposits, withdrawals and bank transfers in the period, and their dialogs.
+  protected readonly transfers = signal<CashTransfer[]>([]);
+  protected readonly transferOpen = signal(false);
+  protected readonly editingTransfer = signal<CashTransfer | null>(null);
+  protected readonly deleting = signal<CashTransfer | null>(null);
+  protected readonly deleteBusy = signal(false);
+  protected readonly formatDmy = formatDmy;
 
   // The period starts as the current financial year (1 April – 31 March).
   protected readonly from = signal(financialYear().from);
@@ -68,6 +80,7 @@ export class CashBank {
     if (this.rangeInvalid()) return;
     this.loading.set(true);
     this.loadError.set(null);
+    this.cashTransfers.list(this.range()).subscribe({ next: (list) => this.transfers.set(list) });
     this.reports.cashBank(this.range()).subscribe({
       next: (accounts) => {
         this.accounts.set(accounts);
@@ -107,6 +120,42 @@ export class CashBank {
   protected setDate(name: 'from' | 'to', value: string): void {
     this[name].set(value);
     this.load();
+  }
+
+  // "Cash deposited into HDFC 1234567890", "Cash withdrawn from SBI …", "HDFC … → SBI …".
+  protected transferLabel(t: CashTransfer): string {
+    const bank = (ref: CashTransfer['fromBankAccount']) => (ref ? (bankAccountLabel(ref) ?? 'bank') : 'bank');
+    if (t.kind === 'deposit') return `Cash deposited into ${bank(t.toBankAccount)}`;
+    if (t.kind === 'withdrawal') return `Cash withdrawn from ${bank(t.fromBankAccount)}`;
+    return `Transfer ${bank(t.fromBankAccount)} → ${bank(t.toBankAccount)}`;
+  }
+
+  protected openTransfer(t: CashTransfer | null): void {
+    this.editingTransfer.set(t);
+    this.transferOpen.set(true);
+  }
+
+  protected onTransferSaved(): void {
+    this.transferOpen.set(false);
+    this.load();
+  }
+
+  protected confirmDelete(): void {
+    const t = this.deleting();
+    if (!t || this.deleteBusy()) return;
+    this.deleteBusy.set(true);
+    this.cashTransfers.delete(t.id).subscribe({
+      next: () => {
+        this.deleteBusy.set(false);
+        this.deleting.set(null);
+        this.toast.success('Entry deleted');
+        this.load();
+      },
+      error: (err: unknown) => {
+        this.deleteBusy.set(false);
+        this.toast.error(toApiError(err).message);
+      },
+    });
   }
 
   protected print(): void {

@@ -2,6 +2,8 @@
 
 namespace Tests\Support;
 
+use App\Libraries\Mailer;
+
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Config as DatabaseConfig;
 use CodeIgniter\Test\CIUnitTestCase;
@@ -48,11 +50,14 @@ abstract class LedgerlyDatabaseTestCase extends CIUnitTestCase
             self::$migrated = true;
         }
         $this->emptyTables();
+        // Emails (sign-up codes, password resets) are collected, never sent.
+        Mailer::$outbox = [];
     }
 
     protected function tearDown(): void
     {
         parent::tearDown();
+        Mailer::$outbox = null;
         // The next test class may expect the stock (SQLite) 'tests' connection.
         self::forgetConnections();
         $config        = config(Database::class);

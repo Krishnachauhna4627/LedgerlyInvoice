@@ -7,6 +7,10 @@ import { InrPipe } from '../../../../shared/pipes/inr.pipe';
   imports: [InrPipe],
   template: `
     <dl class="totals">
+      @if (totals().totalDiscount) {
+        <dt>Discount allowed</dt>
+        <dd>{{ totals().totalDiscount | inr }}</dd>
+      }
       @if (noGstNote()) {
         <dt class="grand">Total</dt>
         <dd class="grand">{{ totals().grandTotal | inr }}</dd>

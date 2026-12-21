@@ -107,12 +107,18 @@
                 [disabled]="printingId() === r.id" (click)="print(r)">
                 <app-icon name="printer" [size]="16" />
               </button>
-              <button type="button" class="icon-button" [attr.aria-label]="'Edit receipt from ' + r.clientName" (click)="openForm(r)">
-                    <app-icon name="pencil" [size]="16" />
-                  </button>
-                  <button type="button" class="icon-button icon-button--danger" [attr.aria-label]="'Delete receipt from ' + r.clientName" (click)="deleting.set(r)">
-                    <app-icon name="trash" [size]="16" />
-                  </button>
+              @if (r.invoiceId) {
+                <a class="icon-button" [routerLink]="['/invoices', r.invoiceId]" [attr.aria-label]="'Made by invoice ' + r.invoiceNumber + ': open the invoice to change it'" [title]="'Made by invoice ' + r.invoiceNumber + ': open the invoice to change it'">
+                  <app-icon name="file-text" [size]="16" />
+                </a>
+              } @else {
+                <button type="button" class="icon-button" [attr.aria-label]="'Edit receipt from ' + r.clientName" (click)="openForm(r)">
+                      <app-icon name="pencil" [size]="16" />
+                    </button>
+                    <button type="button" class="icon-button icon-button--danger" [attr.aria-label]="'Delete receipt from ' + r.clientName" (click)="deleting.set(r)">
+                      <app-icon name="trash" [size]="16" />
+                    </button>
+              }
                 </td>
               </tr>
             }
@@ -133,12 +139,18 @@
                 [disabled]="printingId() === r.id" (click)="print(r)">
                 <app-icon name="printer" [size]="16" />
               </button>
-              <button type="button" class="icon-button" [attr.aria-label]="'Edit receipt from ' + r.clientName" (click)="openForm(r)">
-                <app-icon name="pencil" [size]="16" />
-              </button>
-              <button type="button" class="icon-button icon-button--danger" [attr.aria-label]="'Delete receipt from ' + r.clientName" (click)="deleting.set(r)">
-                <app-icon name="trash" [size]="16" />
-              </button>
+              @if (r.invoiceId) {
+                <a class="icon-button" [routerLink]="['/invoices', r.invoiceId]" [attr.aria-label]="'Made by invoice ' + r.invoiceNumber + ': open the invoice to change it'" [title]="'Made by invoice ' + r.invoiceNumber + ': open the invoice to change it'">
+                  <app-icon name="file-text" [size]="16" />
+                </a>
+              } @else {
+                <button type="button" class="icon-button" [attr.aria-label]="'Edit receipt from ' + r.clientName" (click)="openForm(r)">
+                  <app-icon name="pencil" [size]="16" />
+                </button>
+                <button type="button" class="icon-button icon-button--danger" [attr.aria-label]="'Delete receipt from ' + r.clientName" (click)="deleting.set(r)">
+                  <app-icon name="trash" [size]="16" />
+                </button>
+              }
             </div>
           </li>
         }

@@ -2,13 +2,20 @@
 
 export const round2 = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
 
+export type DiscountType = 'percent' | 'amount';
+
 export interface LineInput {
   quantity: number;
   unitPrice: number;
   gstRate: number;
+  // Optional line discount: a % of quantity × rate, or rupees off the line (invoices only).
+  discountType?: DiscountType;
+  discountValue?: number;
 }
 
 export interface LineAmounts {
+  // Rupees taken off quantity × rate; GST is on what is left (taxableAmount).
+  discountAmount: number;
   taxableAmount: number;
   cgst: number;
   sgst: number;
@@ -18,6 +25,8 @@ export interface LineAmounts {
 }
 
 export interface InvoiceTotals {
+  // Sum of line discounts; subTotal is already after them.
+  totalDiscount: number;
   subTotal: number;
   totalCgst: number;
   totalSgst: number;
@@ -30,14 +39,24 @@ export interface InvoiceTotals {
 // a purchase) has one. Without our GSTIN the document carries no GST at all. Same rule as Gst::applies() on the server.
 export const gstApplies = (ourGstin: string | null | undefined): boolean => !!ourGstin?.trim();
 
-// Under reverse charge no GST is added: the taxable amount is the final amount.
+// Discount in rupees, never more than the line's amount. Same as Gst::lineDiscount() on the server.
+export function lineDiscount(line: Pick<LineInput, 'discountType' | 'discountValue'>, gross: number): number {
+  const value = Number(line.discountValue) || 0;
+  if (value <= 0 || gross <= 0) return 0;
+  const discount = line.discountType === 'amount' ? round2(value) : round2((gross * value) / 100);
+  return Math.min(discount, gross);
+}
+
+// GST is on the amount after discount. Under reverse charge no GST is added: the taxable amount is the final amount.
 export function calculateLine(line: LineInput, isInterState: boolean, reverseCharge = false): LineAmounts {
-  const taxableAmount = round2((Number(line.quantity) || 0) * (Number(line.unitPrice) || 0));
+  const gross = round2((Number(line.quantity) || 0) * (Number(line.unitPrice) || 0));
+  const discountAmount = lineDiscount(line, gross);
+  const taxableAmount = round2(gross - discountAmount);
   const totalTax = reverseCharge ? 0 : round2((taxableAmount * (Number(line.gstRate) || 0)) / 100);
   const cgst = isInterState ? 0 : round2(totalTax / 2);
   const sgst = isInterState ? 0 : round2(totalTax - cgst);
   const igst = isInterState ? totalTax : 0;
-  return { taxableAmount, cgst, sgst, igst, totalTax, lineTotal: round2(taxableAmount + totalTax) };
+  return { discountAmount, taxableAmount, cgst, sgst, igst, totalTax, lineTotal: round2(taxableAmount + totalTax) };
 }
 
 export function calculateInvoice(
@@ -58,6 +77,7 @@ export function calculateInvoice(
     isInterState,
     lines: amounts,
     totals: {
+      totalDiscount: sum('discountAmount'),
       subTotal,
       totalCgst: sum('cgst'),
       totalSgst: sum('sgst'),

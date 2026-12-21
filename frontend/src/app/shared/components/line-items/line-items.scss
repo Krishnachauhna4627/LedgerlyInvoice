@@ -1,13 +1,13 @@
 @use 'breakpoints' as bp;
 
 // Wide: a grid row per line with one header row. Narrower: each line is a card with its own labels.
-$columns: minmax(170px, 2.2fr) minmax(90px, 1fr) minmax(60px, 0.65fr) minmax(76px, 0.7fr) minmax(88px, 1fr)
-  minmax(68px, 0.7fr) minmax(90px, 0.95fr) minmax(80px, 0.85fr) minmax(100px, 1fr) 36px;
-// Without GST: product, HSN, qty, unit, rate, amount, remove.
-$columns-no-tax: minmax(170px, 2.6fr) minmax(90px, 1fr) minmax(60px, 0.65fr) minmax(76px, 0.7fr) minmax(88px, 1fr)
-  minmax(100px, 1fr) 36px;
-// Smallest width the desktop row fits in: the column minimums above + 9 gaps (12px) + row padding (2 × 12px).
-$row-min-width: 858px + 9 * 12px + 2 * 12px;
+// Columns: product, HSN, qty, unit, rate, [discount], [GST %, taxable, tax], total, remove.
+$start: minmax(150px, 2.2fr) minmax(72px, 0.9fr) minmax(60px, 0.65fr) minmax(64px, 0.7fr) minmax(80px, 1fr);
+$discount: minmax(110px, 1.1fr);
+$tax: minmax(56px, 0.65fr) minmax(90px, 0.95fr) minmax(72px, 0.85fr);
+$end: minmax(100px, 1fr) 36px;
+// Smallest width the widest row (with discount and GST) fits in: column minimums + 10 gaps (8px) + padding (2 × 12px).
+$row-min-width: 890px + 10 * 8px + 2 * 12px;
 
 // Desktop row layout only once the component itself is wide enough (it sits beside the sidebar,
 // so the window width alone can't tell); otherwise the line stays a card and never overflows.
@@ -22,19 +22,32 @@ $row-min-width: 858px + 9 * 12px + 2 * 12px;
   container: line-items / inline-size;
 }
 
+.head,
+.line {
+  --cols: #{$start $tax $end};
+
+  &.no-tax {
+    --cols: #{$start $end};
+  }
+
+  &.discount {
+    --cols: #{$start $discount $tax $end};
+  }
+
+  &.discount.no-tax {
+    --cols: #{$start $discount $end};
+  }
+}
+
+
 .head {
   display: none;
 
   @include row-layout {
     display: grid;
-    grid-template-columns: $columns;
-    gap: var(--space-3);
+    grid-template-columns: var(--cols);
+    gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
-
-    &.no-tax {
-      grid-template-columns: $columns-no-tax;
-    }
-
     border-radius: var(--radius-md) var(--radius-md) 0 0;
     background: var(--color-bg);
     color: var(--color-text-muted);
@@ -73,13 +86,9 @@ $row-min-width: 858px + 9 * 12px + 2 * 12px;
   }
 
   @include row-layout {
-    grid-template-columns: $columns;
+    grid-template-columns: var(--cols);
+    gap: var(--space-2);
     align-items: start;
-
-    &.no-tax {
-      grid-template-columns: $columns-no-tax;
-    }
-
     padding: var(--space-3);
     border-width: 0 0 1px;
     border-radius: 0;

@@ -56,6 +56,9 @@ class LedgerService
      * Receipts settle the oldest invoices first (after the opening balance): every invoice they fully
      * cover is paid, the rest unpaid. Call after anything that changes a customer's receipts, invoices
      * or opening balance. Drafts are left alone.
+     *
+     * A cash / bank sale is paid by its own receipt (receipts.invoice_id, for its full amount): it is always paid,
+     * and neither it nor its receipt takes part in the oldest-first settling of the others.
      */
     public function settleInvoices(?int $clientId): void
     {
@@ -66,7 +69,13 @@ class LedgerService
         if (! $client) {
             return;
         }
-        $received = $this->db->table('receipts')->selectSum('amount', 'received')->where('client_id', $clientId)->get()->getRowArray();
+        $received = $this->db->table('receipts')->selectSum('amount', 'received')
+            ->where('client_id', $clientId)->where('invoice_id', null)
+            ->get()->getRowArray();
+        $paidOnTheSpot = array_map('intval', array_column(
+            $this->db->table('receipts')->select('invoice_id')->where('client_id', $clientId)->where('invoice_id IS NOT NULL', null, false)->get()->getResultArray(),
+            'invoice_id',
+        ));
         $credit   = Gst::round2((float) ($received['received'] ?? 0) - (float) $client['opening_balance']);
         $covered  = true;
 
@@ -77,16 +86,20 @@ class LedgerService
             ->orderBy('invoice_date')->orderBy('id')
             ->get()->getResultArray();
         foreach ($invoices as $invoice) {
-            $total   = (float) $invoice['grand_total'];
-            $covered = $covered && $credit >= $total;
-            if ($covered) {
-                $credit = Gst::round2($credit - $total);
+            if (in_array((int) $invoice['id'], $paidOnTheSpot, true)) {
+                $status = 'paid';
+            } else {
+                $total   = (float) $invoice['grand_total'];
+                $covered = $covered && $credit >= $total;
+                if ($covered) {
+                    $credit = Gst::round2($credit - $total);
+                }
+                $status = $covered ? 'paid' : 'unpaid';
             }
-            $status = $covered ? 'paid' : 'unpaid';
             if ($status !== $invoice['status']) {
                 $this->db->table('invoices')->where('id', $invoice['id'])->update([
                     'status'  => $status,
-                    'paid_at' => $covered ? new RawSql('CURRENT_TIMESTAMP') : null,
+                    'paid_at' => $status === 'paid' ? new RawSql('CURRENT_TIMESTAMP') : null,
                 ]);
             }
         }

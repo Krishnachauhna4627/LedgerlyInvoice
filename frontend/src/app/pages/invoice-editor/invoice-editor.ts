@@ -18,9 +18,10 @@ import { toApiError } from '../../core/api/api-error';
 import { ClientService } from '../../core/data/client.service';
 import { CompanyService } from '../../core/data/company.service';
 import { ItemService } from '../../core/data/item.service';
-import { Client, Company, Invoice, InvoiceInput, InvoiceStatus, InvoiceTemplate, Item } from '../../core/data/models';
+import { Client, Company, Invoice, InvoiceInput, InvoiceStatus, InvoiceTemplate, Item, PaymentMode, isPartyOf } from '../../core/data/models';
+import { PaymentModeField } from '../../shared/components/payment-mode-field/payment-mode-field';
 import { amountInWords } from '../../core/gst/amount-in-words';
-import { calculateInvoice, gstApplies } from '../../core/gst/gst';
+import { DiscountType, calculateInvoice, gstApplies, round2 } from '../../core/gst/gst';
 import { stateLabel } from '../../core/gst/gst-states';
 import { InvoiceService } from '../../core/invoices/invoice.service';
 import { addDays, todayIso } from '../../core/ui/dates';
@@ -38,6 +39,14 @@ const DUE_IN_DAYS = 30;
 
 const positive: ValidatorFn = (c: AbstractControl): ValidationErrors | null =>
   Number(c.value) > 0 ? null : { positive: true };
+
+// A line's discount: at most 100%, or in rupees at most quantity × rate (the server checks the same).
+const discountWithinLine: ValidatorFn = (line: AbstractControl): ValidationErrors | null => {
+  const value = Number(line.get('discountValue')?.value) || 0;
+  if (line.get('discountType')?.value === 'percent') return value > 100 ? { discountPercent: true } : null;
+  const gross = round2((Number(line.get('quantity')?.value) || 0) * (Number(line.get('unitPrice')?.value) || 0));
+  return value > gross ? { discountAmount: true } : null;
+};
 
 const dueAfterInvoice: ValidatorFn = (group: AbstractControl): ValidationErrors | null => {
   const invoiceDate = group.get('invoiceDate')?.value;
@@ -67,7 +76,7 @@ const FIELD_REQUIRED: Record<string, string> = {
 // Create, edit and duplicate an invoice (/invoices/new, /invoices/:id/edit, /invoices/new?from=:id).
 @Component({
   selector: 'app-invoice-editor-page',
-  imports: [ReactiveFormsModule, RouterLink, Icon, InrPipe, PageHeader, SearchPicker, Modal, ClientForm, ItemForm, LineItems, TotalsSummary],
+  imports: [ReactiveFormsModule, RouterLink, Icon, InrPipe, PageHeader, SearchPicker, Modal, ClientForm, ItemForm, LineItems, TotalsSummary, PaymentModeField],
   templateUrl: './invoice-editor.html',
   styleUrl: './invoice-editor.scss',
 })
@@ -119,6 +128,9 @@ export class InvoiceEditor {
       transportDetails: ['', Validators.maxLength(200)],
       template: this.fb.control<InvoiceTemplate>('classic'),
       reverseCharge: [false],
+      // Credit (pay later), or paid on the spot by cash / bank: then a receipt is recorded with the invoice.
+      paymentMode: this.fb.control<PaymentMode>('credit'),
+      paymentBankAccountId: this.fb.control<number | null>(null),
       lines: this.fb.array([this.lineGroup()]),
     },
     { validators: dueAfterInvoice },
@@ -189,7 +201,9 @@ export class InvoiceEditor {
       unit: [line?.unit ?? ''],
       unitPrice: [line?.unitPrice ?? 0, [Validators.required, Validators.min(0)]],
       gstRate: [line?.gstRate ?? 0, [Validators.required, Validators.min(0), Validators.max(100)]],
-    });
+      discountType: this.fb.control<DiscountType>(line?.discountType ?? 'percent'),
+      discountValue: [line?.discountValue ?? 0, Validators.min(0)],
+    }, { validators: discountWithinLine });
   }
 
   private load(): void {
@@ -207,7 +221,9 @@ export class InvoiceEditor {
       source: source$,
       number: number$,
     }).subscribe({
-      next: ({ company, clients, items, source, number }) => {
+      next: ({ company, clients: all, items, source, number }) => {
+        // Sales go to customers only, never to expense / income heads.
+        const clients = all.filter(isPartyOf(['party']));
         this.company.set(company);
         this.clients.set(clients);
         this.items.set(items);
@@ -243,6 +259,8 @@ export class InvoiceEditor {
         transportDetails: isDuplicate ? '' : (invoice.transportDetails ?? ''),
         template: invoice.template,
         reverseCharge: invoice.reverseCharge,
+        paymentMode: invoice.paymentMode ?? 'credit',
+        paymentBankAccountId: invoice.paymentBankAccountId ?? null,
       },
       { emitEvent: false },
     );
@@ -301,6 +319,10 @@ export class InvoiceEditor {
     if (path === 'dueDate' && this.form.hasError('dueBeforeInvoice')) {
       return "Due date can't be before the invoice date.";
     }
+    if (path.endsWith('.discountValue') && !control.errors) {
+      if (control.parent?.hasError('discountPercent')) return 'Discount % must be 100 or less.';
+      if (control.parent?.hasError('discountAmount')) return "Discount can't be more than the line amount.";
+    }
     const errors = control.errors;
     if (!errors) return null;
     if (errors['server']) return errors['server'];
@@ -333,6 +355,8 @@ export class InvoiceEditor {
       reverseCharge: v.reverseCharge,
       template: v.template,
       status,
+      paymentMode: v.paymentMode,
+      paymentBankAccountId: v.paymentMode === 'bank' ? v.paymentBankAccountId : null,
       lines: v.lines.map((l) => ({
         itemId: l.itemId,
         description: l.description.trim(),
@@ -341,6 +365,8 @@ export class InvoiceEditor {
         quantity: Number(l.quantity),
         unit: l.unit || null,
         unitPrice: Number(l.unitPrice),
+        discountType: l.discountType,
+        discountValue: Number(l.discountValue) || 0,
         gstRate: Number(l.gstRate),
       })),
     };
@@ -386,6 +412,8 @@ export class InvoiceEditor {
       transportDetails: '',
       template,
       reverseCharge: false,
+      paymentMode: 'credit',
+      paymentBankAccountId: null,
     });
     this.orphanClient.set(null);
     this.submitted.set(false);

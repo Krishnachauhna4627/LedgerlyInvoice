@@ -3,6 +3,7 @@
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Libraries\PaidOnSave;
 use App\Exceptions\HttpError;
 use App\Models\PurchaseModel;
 use CodeIgniter\Database\Exceptions\DatabaseException;
@@ -18,6 +19,9 @@ class Purchases extends BaseController
         'clientId'       => ['number'],
         'purchaseDate'   => [],
         'note'           => ['trim', 'empty_to_null'],
+        // Credit (pay later) unless the bill was paid on the spot by cash or from a bank account.
+        'paymentMode'          => ['default:"credit"'],
+        'paymentBankAccountId' => ['nullable_number'],
         'lines'          => [],
         'lines.*'        => [
             'itemId'      => ['nullable_number'],
@@ -90,11 +94,17 @@ class Purchases extends BaseController
         try {
             $db->transException(true)->transStart();
             $id = $this->purchases->savePurchase($this->companyId(), $id, $body);
+            (new PaidOnSave())->syncPurchasePayment($this->companyId(), $id);
             $db->transComplete();
         } catch (DatabaseException $e) {
             if ($e->getCode() === 1062) {
                 throw new HttpError(409, 'This purchase number is already used.', ['purchaseNumber' => 'This purchase number is already used.']);
             }
+
+            throw $e;
+        } catch (HttpError $e) {
+            // A refused vendor or bank account: undo anything already written.
+            $db->transRollback();
 
             throw $e;
         }

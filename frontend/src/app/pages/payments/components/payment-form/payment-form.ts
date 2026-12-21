@@ -5,7 +5,7 @@ import { RouterLink } from '@angular/router';
 import { toApiError } from '../../../../core/api/api-error';
 import { ClientService } from '../../../../core/data/client.service';
 import { CompanyService } from '../../../../core/data/company.service';
-import { BankAccount, Client, ReceiptMode, VendorPayment, VendorPaymentInput } from '../../../../core/data/models';
+import { BankAccount, Client, ReceiptMode, VendorPayment, VendorPaymentInput, isPartyOf } from '../../../../core/data/models';
 import { stateLabel } from '../../../../core/gst/gst-states';
 import { VendorPaymentService } from '../../../../core/data/vendor-payment.service';
 import { bankAccountLabel } from '../../../../core/receipts/receipt-labels';
@@ -55,7 +55,7 @@ export class PaymentForm implements OnInit {
     this.clients().map((c) => ({
       id: c.id,
       label: c.name,
-      detail: [c.gstin ?? 'No GSTIN', stateLabel(c.stateCode)].join(' · '),
+      detail: c.partyType === 'expense' ? 'Expense head' : [c.gstin ?? 'No GSTIN', stateLabel(c.stateCode)].join(' · '),
       keywords: c.gstin ?? '',
     })),
   );
@@ -80,7 +80,9 @@ export class PaymentForm implements OnInit {
     inject(ClientService)
       .list()
       .subscribe({
-        next: (clients) => {
+        next: (all) => {
+          // Paid to vendors and expense heads; income heads are received in Receipts.
+          const clients = all.filter(isPartyOf(['party', 'expense']));
           this.clients.set(clients);
           // Editing a payment whose party isn't saved: ask for the vendor again.
           const p = this.payment();

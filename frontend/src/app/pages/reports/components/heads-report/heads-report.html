@@ -1,0 +1,66 @@
+<div class="heading">
+  <h2 class="section-heading">Expenses &amp; Income</h2>
+  @if (hasHeads()) {
+    <button type="button" class="btn btn--outline btn--sm" (click)="exportCsv()">Download CSV</button>
+  }
+</div>
+
+@if (loading()) {
+  <div class="panel empty-state"><p>Loading expenses and income…</p></div>
+} @else if (error()) {
+  <div class="panel empty-state"><p>{{ error() }}</p></div>
+} @else if (report(); as r) {
+  @if (!hasHeads()) {
+    <div class="panel empty-state">
+      <p class="empty-state__title">No expense or income heads yet</p>
+      <p>Add one from <a routerLink="/clients">Ledgers / Party Detail</a> → Add party → Type: Expense head (Salary, Rent…) or Income head
+        (Rent received, Commission…). Then pay expenses from Payments and record income in Receipts.</p>
+    </div>
+  } @else {
+    <div class="totals">
+      <div class="total"><span class="total__label">Expenses</span><span class="total__value">{{ r.totals.expenses | inr }}</span></div>
+      <div class="total"><span class="total__label">Income</span><span class="total__value">{{ r.totals.income | inr }}</span></div>
+      <div class="total">
+        <span class="total__label">Net (income − expenses)</span>
+        <span class="total__value" [class.amount--due]="r.totals.net < 0">{{ r.totals.net | inr }}</span>
+      </div>
+    </div>
+
+    <div class="lists">
+      @for (list of [{ title: 'Expense heads', rows: r.expenses, total: r.totals.expenses }, { title: 'Income heads', rows: r.income, total: r.totals.income }]; track list.title) {
+        <section class="panel">
+          <h3 class="panel-title">{{ list.title }}</h3>
+          @if (list.rows.length) {
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Head</th>
+                    <th scope="col" class="num">Entries</th>
+                    <th scope="col" class="num">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (h of list.rows; track h.id) {
+                    <tr>
+                      <td><a [routerLink]="['/clients', h.id]" title="Open ledger">{{ h.name }}</a></td>
+                      <td class="num">{{ h.count }}</td>
+                      <td class="num" [class.muted]="!h.amount">{{ h.amount | inr }}</td>
+                    </tr>
+                  }
+                  <tr class="total-row">
+                    <td>Total</td>
+                    <td></td>
+                    <td class="num strong">{{ list.total | inr }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p class="none">None yet.</p>
+          }
+        </section>
+      }
+    </div>
+  }
+}

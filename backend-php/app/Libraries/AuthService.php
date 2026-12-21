@@ -48,7 +48,9 @@ class AuthService
      */
     public function signup(array $data): array
     {
-        $this->assertPhoneFree($data['phone']);
+        $this->assertSignupFree($data);
+        // The emailed code proves the address is theirs (SignupCodes); it is used up here.
+        (new SignupCodes())->consume($data['email'], $data['code']);
         $passwordHash = self::hash($data['password']);
         $db           = db_connect();
 
@@ -69,6 +71,34 @@ class AuthService
         }
 
         return $this->createSession($this->getUserById((int) $userId));
+    }
+
+    /**
+     * Step 1 of sign-up: checks the details are free (username, email, phone), then emails a code.
+     *
+     * @param array<string, string> $data
+     */
+    public function sendSignupCode(array $data): void
+    {
+        $this->assertSignupFree($data);
+        (new SignupCodes())->send($data['email'], $data['name']);
+    }
+
+    /**
+     * One account per username, email and phone number: checked before a code is sent and again on sign-up
+     * (the unique keys still catch a race).
+     *
+     * @param array<string, string> $data
+     */
+    private function assertSignupFree(array $data): void
+    {
+        if ($this->users->where('username', $data['username'])->countAllResults() > 0) {
+            throw new HttpError(409, 'That username is already taken.', ['username' => 'That username is already taken.']);
+        }
+        if ($this->users->where('email', $data['email'])->countAllResults() > 0) {
+            throw new HttpError(409, 'An account with that email already exists.', ['email' => 'An account with that email already exists.']);
+        }
+        $this->assertPhoneFree($data['phone']);
     }
 
     /**

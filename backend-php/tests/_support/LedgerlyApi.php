@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Exceptions\HttpError;
+use App\Libraries\Mailer;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 
@@ -16,16 +17,40 @@ trait LedgerlyApi
 
     private string $token;
 
-    protected function signUpWithFullAccess(): void
+    /**
+     * Sign-up details for the test owner (step 1 of sign-up; step 2 adds the emailed code).
+     *
+     * @return array<string, string>
+     */
+    protected function signupDetails(array $overrides = []): array
     {
-        $signup = $this->api('post', 'api/auth/signup', [
+        return [
             'name'     => 'Test Owner',
             'username' => 'test_owner',
             'email'    => 'owner@example.com',
             'phone'    => '9876543210',
             'company'  => 'Test Co',
             'password' => 'Str0ng!Passw0rd',
-        ], false);
+            ...$overrides,
+        ];
+    }
+
+    /**
+     * Asks for a sign-up code and returns the one "emailed" (Mailer::$outbox).
+     */
+    protected function requestSignupCode(array $details): string
+    {
+        $this->api('post', 'api/auth/signup/code', $details, false)->assertStatus(200);
+        $mail = end(Mailer::$outbox);
+        preg_match('/^\s+(\d{6})$/m', $mail['text'], $m);
+
+        return $m[1];
+    }
+
+    protected function signUpWithFullAccess(): void
+    {
+        $details = $this->signupDetails();
+        $signup  = $this->api('post', 'api/auth/signup', [...$details, 'code' => $this->requestSignupCode($details)], false);
         $signup->assertStatus(201);
         $this->token = $this->json($signup)['token'];
 
@@ -84,6 +109,24 @@ trait LedgerlyApi
     protected function json(TestResponse $response): array
     {
         return json_decode($response->getJSON(), true);
+    }
+
+    protected function companyId(): int
+    {
+        return (int) $this->testDb->table('users')->select('company_id')->where('username', 'test_owner')->get()->getRow()->company_id;
+    }
+
+    /**
+     * Adds a bank account to the test company (or another company) and returns its id.
+     */
+    protected function addBankAccount(string $bank = 'HDFC', float $opening = 0, ?int $companyId = null): int
+    {
+        $this->testDb->table('company_bank_accounts')->insert([
+            'company_id' => $companyId ?? $this->companyId(), 'bank_name' => $bank, 'account_no' => '1234567890',
+            'ifsc' => 'HDFC0000001', 'opening_balance' => $opening, 'position' => 0,
+        ]);
+
+        return (int) $this->testDb->insertID();
     }
 
     /**

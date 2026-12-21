@@ -30,7 +30,7 @@
         </tr>
       </thead>
       <tbody>
-        @for (e of l.entries; track e.type + e.id) {
+        @for (e of l.entries; track e.type + e.id + (e.debit ? '-in' : '-out')) {
           <tr>
             <td class="nowrap">{{ formatDmy(e.date) }}</td>
             <td>{{ type(e) }}</td>

@@ -23,9 +23,10 @@ class ReceiptModel extends Model
     public function withClient(int $companyId): BaseBuilder
     {
         return $this->db->table('receipts')
-            ->select('receipts.*, clients.name AS client_name, bank.bank_name, bank.account_no')
+            ->select('receipts.*, clients.name AS client_name, bank.bank_name, bank.account_no, inv.invoice_number AS linked_invoice_number')
             ->join('clients', 'clients.id = receipts.client_id')
             ->join('company_bank_accounts bank', 'bank.id = receipts.bank_account_id', 'left')
+            ->join('invoices inv', 'inv.id = receipts.invoice_id', 'left')
             ->where('receipts.company_id', $companyId);
     }
 
@@ -100,6 +101,9 @@ class ReceiptModel extends Model
             'bankAccount'   => self::bankAccountDto($row),
             'amount'        => (float) $row['amount'],
             'reference'     => $row['reference'],
+            // Set when the receipt was made by a cash / bank sale: it changes with that invoice, not on its own.
+            'invoiceId'     => isset($row['invoice_id']) ? (int) $row['invoice_id'] : null,
+            'invoiceNumber' => $row['linked_invoice_number'] ?? null,
         ];
     }
 

@@ -1,4 +1,4 @@
-<app-page-header title="Ledgers/Party Detail" subtitle="Your customers and vendors. Pick them on invoices, purchases, receipts and payments.">
+<app-page-header title="Ledgers/Party Detail" subtitle="Your customers and vendors, plus expense and income heads (Salary, Rent…). Each has its own ledger.">
   <button type="button" class="btn btn--outline btn--sm" [disabled]="!filtered().length" (click)="exportExcel()"
     title="Download the list with receivable and payable balances (opens in Excel)">
     <app-icon name="download" [size]="16" /> Download Excel
@@ -45,6 +45,13 @@
         <app-icon name="search" [size]="16" />
         <input class="input" type="search" placeholder="Search by name, GSTIN, phone or email" [value]="search()" (input)="search.set($any($event.target).value)" />
       </label>
+      <label class="sr-only" for="party-type-filter">Show</label>
+      <select id="party-type-filter" class="input type-filter" [value]="typeFilter()" (change)="typeFilter.set($any($event.target).value)">
+        <option value="all">All</option>
+        @for (t of partyTypes; track t.value) {
+          <option [value]="t.value">{{ t.value === 'party' ? 'Customers / Vendors' : t.label + 's' }}</option>
+        }
+      </select>
       <span class="count">{{ filtered().length }} of {{ clients().length }}</span>
       <p class="closing-totals">
         <span>Receivable (Dr) <strong class="amount--due">{{ closingTotals().receivable | inr }}</strong></span>
@@ -76,6 +83,9 @@
                 <tr>
                   <td>
                     <a class="name-link strong" [routerLink]="['/clients', client.id]" title="Open ledger">{{ client.name }}</a>
+                    @if (headLabel(client); as head) {
+                      <span class="badge badge--draft">{{ head }}</span>
+                    }
                     @if (client.address) {
                       <span class="address muted" [title]="client.address">{{ client.address }}</span>
                     }
@@ -131,6 +141,9 @@
             <li class="card card--tappable">
               <div class="card__main">
                 <a class="card__title name-link card-link" [routerLink]="['/clients', client.id]">{{ client.name }}</a>
+                @if (headLabel(client); as head) {
+                  <span class="badge badge--draft">{{ head }}</span>
+                }
                 <span class="card__meta">
                   Closing: <span class="strong" [class.amount--due]="client.closingBalance > 0" [class.amount--advance]="client.closingBalance < 0">{{ client.closingBalance | balance }}</span>
                   {{ client.closingBalance > 0 ? '(receivable)' : client.closingBalance < 0 ? '(payable)' : '' }}

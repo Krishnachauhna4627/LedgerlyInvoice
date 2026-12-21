@@ -114,6 +114,6 @@
 
 <app-modal [open]="showClientDialog()" title="Add vendor" (closed)="showClientDialog.set(false)">
   @if (showClientDialog()) {
-    <app-client-form (saved)="onClientCreated($event)" (cancelled)="showClientDialog.set(false)" />
+    <app-client-form [types]="['party', 'expense']" (saved)="onClientCreated($event)" (cancelled)="showClientDialog.set(false)" />
   }
 </app-modal>

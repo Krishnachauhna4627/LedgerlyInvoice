@@ -52,7 +52,7 @@ describe('AuthService.loadCurrentUser', () => {
   });
 });
 
-describe('AuthService idle sessions', () => {
+describe('AuthService without an idle logout', () => {
   afterEach(() => localStorage.clear());
 
   function start(lastActivity: number | null): AuthService {
@@ -62,21 +62,18 @@ describe('AuthService idle sessions', () => {
     return TestBed.inject(AuthService);
   }
 
-  it('keeps a session used within the last 10 minutes', () => {
-    const auth = start(Date.now() - 2 * 60 * 1000);
+  it('keeps a session that has not been used for a day', () => {
+    const auth = start(Date.now() - 24 * 60 * 60 * 1000);
     expect(auth.isLoggedIn()).toBe(true);
+    expect(localStorage.getItem('ledgerly.token')).toBe('test-token');
     expect(auth.takeNotice()).toBeNull();
   });
 
-  it('ends a session unused for more than 10 minutes when the site is opened (e.g. logged in yesterday)', () => {
-    const auth = start(Date.now() - 24 * 60 * 60 * 1000);
-    expect(auth.isLoggedIn()).toBe(false);
-    expect(localStorage.getItem('ledgerly.token')).toBeNull();
-    expect(auth.takeNotice()).toContain('10 minutes');
-  });
-
-  it('ends an old session that has no activity record', () => {
-    const auth = start(null);
-    expect(auth.isLoggedIn()).toBe(false);
+  it('keeps a session with no activity record and clears the old record', () => {
+    expect(start(null).isLoggedIn()).toBe(true);
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    start(Date.now());
+    expect(localStorage.getItem('ledgerly.lastActivity')).toBeNull();
   });
 });

@@ -14,6 +14,7 @@ class Clients extends BaseController
 {
     private const CLEANERS = [
         'name'      => ['trim'],
+        'partyType' => ['default:"party"'],
         'address'   => ['trim', 'empty_to_null'],
         'stateCode' => [],
         'gstin'     => ['trim', 'upper', 'empty_to_null'],
@@ -65,7 +66,7 @@ class Clients extends BaseController
 
     public function create()
     {
-        $id = $this->clients->insert([...ClientModel::toRow($this->validatedClient()), 'company_id' => $this->companyId()]);
+        $id = $this->clients->insert([...ClientModel::toRow($this->validatedClient(null)), 'company_id' => $this->companyId()]);
 
         return $this->json(ClientModel::toDto($this->clients->findOwned($this->companyId(), (int) $id)), 201);
     }
@@ -73,7 +74,7 @@ class Clients extends BaseController
     public function update(string $id)
     {
         $row = $this->clients->findOwned($this->companyId(), $this->id($id));
-        $this->clients->update($row['id'], ClientModel::toRow($this->validatedClient()));
+        $this->clients->update($row['id'], ClientModel::toRow($this->validatedClient((int) $row['id'])));
         (new LedgerService())->settleInvoices((int) $row['id']);
 
         return $this->json(ClientModel::toDto($this->clients->findOwned($this->companyId(), (int) $row['id'])));
@@ -109,15 +110,61 @@ class Clients extends BaseController
     /**
      * @return array<string, mixed>
      */
-    private function validatedClient(): array
+    private function validatedClient(?int $id): array
     {
-        return $this->validated('client', self::CLEANERS, static function (array $data, array $errors): array {
-            $valid = ! isset($errors['gstin']) && ! isset($errors['stateCode']);
-            if ($valid && $data['gstin'] !== null && ! str_starts_with($data['gstin'], $data['stateCode'])) {
-                return ['gstin' => 'GSTIN must start with the selected state code.'];
+        $body = $this->validated('client', self::CLEANERS, function (array $data, array $errors) use ($id): array {
+            $type = $data['partyType'];
+            if (isset($errors['partyType'])) {
+                return [];
+            }
+            if ($type === 'party') {
+                if (! isset($errors['stateCode']) && $data['stateCode'] === null) {
+                    return ['stateCode' => 'Choose a valid state.'];
+                }
+                $valid = ! isset($errors['gstin']) && ! isset($errors['stateCode']);
+                if ($valid && $data['gstin'] !== null && ! str_starts_with($data['gstin'], $data['stateCode'])) {
+                    return ['gstin' => 'GSTIN must start with the selected state code.'];
+                }
+
+                return [];
             }
 
-            return [];
+            // A head can't hold entries of the other kinds (a party's sales / purchases, the other head's entries).
+            return $id === null ? [] : self::typeChangeError($id, $type);
         });
+
+        if ($body['partyType'] !== 'party') {
+            // Heads have no GSTIN; their state is the business's own (no GST either way).
+            $body['gstin'] = null;
+            if ($body['stateCode'] === null) {
+                $company           = db_connect()->table('companies')->select('state_code')->where('id', $this->companyId())->get()->getRowArray();
+                $body['stateCode'] = $company['state_code'] ?? '97';
+            }
+        }
+
+        return $body;
+    }
+
+    /**
+     * Turning a party into an expense / income head is refused once it has entries a head can't have.
+     *
+     * @return array<string, string>
+     */
+    private static function typeChangeError(int $id, string $type): array
+    {
+        $db       = db_connect();
+        $has      = static fn (string $table): bool => $db->table($table)->where('client_id', $id)->countAllResults() > 0;
+        $notAllowed = $type === 'expense'
+            ? ['invoices' => 'sales', 'purchases' => 'purchases', 'receipts' => 'receipts']
+            : ['invoices' => 'sales', 'purchases' => 'purchases', 'vendor_payments' => 'payments'];
+        foreach ($notAllowed as $table => $label) {
+            if ($has($table)) {
+                $head = $type === 'expense' ? 'an expense head' : 'an income head';
+
+                return ['partyType' => "This party has {$label}, so it can't be {$head}."];
+            }
+        }
+
+        return [];
     }
 }

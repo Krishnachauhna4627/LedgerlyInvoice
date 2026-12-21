@@ -61,6 +61,7 @@ class Receipts extends BaseController
     public function update(string $id)
     {
         $existing = $this->receipts->findOwned($this->companyId(), $this->id($id));
+        self::refuseIfMadeByInvoice($existing);
         $body     = $this->withBankAccount($this->validated('receipt', self::CLEANERS));
         $clientId = $this->ownedClientId((int) $body['clientId']);
         try {
@@ -79,10 +80,23 @@ class Receipts extends BaseController
     public function delete(string $id)
     {
         $existing = $this->receipts->findOwned($this->companyId(), $this->id($id));
+        self::refuseIfMadeByInvoice($existing);
         $this->receipts->delete($existing['id']);
         $this->ledger->settleInvoices((int) $existing['client_id']);
 
         return $this->noContent();
+    }
+
+    /**
+     * A cash / bank sale's receipt follows its invoice: change the invoice's payment instead.
+     *
+     * @param array<string, mixed> $receipt
+     */
+    private static function refuseIfMadeByInvoice(array $receipt): void
+    {
+        if (($receipt['invoice_id'] ?? null) !== null) {
+            throw new HttpError(409, "This receipt was made by a cash / bank sale. Change or delete invoice {$receipt['linked_invoice_number']} instead.");
+        }
     }
 
     private static function duplicateNumberError(DatabaseException $e): \Throwable
@@ -117,15 +131,20 @@ class Receipts extends BaseController
     }
 
     /**
-     * The receipt's customer must be one of this company's saved customers.
+     * Money is received from one of this company's saved parties or income heads (an expense head is paid, never received from).
      */
     private function ownedClientId(int $clientId): int
     {
         try {
-            return (int) model(ClientModel::class)->findOwned($this->companyId(), $clientId)['id'];
+            $client = model(ClientModel::class)->findOwned($this->companyId(), $clientId);
         } catch (HttpError) {
             throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'Choose a saved party.']);
         }
+        if (($client['party_type'] ?? 'party') === 'expense') {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'An expense head is paid from Payments, not received from.']);
+        }
+
+        return (int) $client['id'];
     }
 
     /**

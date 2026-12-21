@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Libraries\Gst;
+
 use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Model;
 
@@ -64,6 +66,9 @@ class InvoiceModel extends Model
             'dueDate'       => $row['due_date'],
             'status'        => $row['status'],
             'displayStatus' => self::displayStatus($row),
+            // 'credit' (pay later), or 'cash' / 'bank': paid on the spot, with a linked receipt.
+            'paymentMode'          => $row['payment_mode'] ?? 'credit',
+            'paymentBankAccountId' => isset($row['payment_bank_account_id']) ? (int) $row['payment_bank_account_id'] : null,
             'clientId'      => $row['client_id'] === null ? null : (int) $row['client_id'],
             'clientName'    => $row['client_name'],
             'clientGstin'   => $row['client_gstin'],
@@ -124,6 +129,8 @@ class InvoiceModel extends Model
                 'totalIgst'  => (float) $row['total_igst'],
                 'totalTax'   => (float) $row['total_tax'],
                 'grandTotal' => (float) $row['grand_total'],
+                // Sum of line discounts (subTotal is already after them).
+                'totalDiscount' => Gst::round2(array_sum(array_map(static fn (array $l): float => (float) ($l['discount_amount'] ?? 0), $lines))),
             ],
             'lines' => array_map(static fn (array $l): array => [
                 'id'            => (int) $l['id'],
@@ -134,6 +141,10 @@ class InvoiceModel extends Model
                 'quantity'      => (float) $l['quantity'],
                 'unit'          => $l['unit'],
                 'unitPrice'     => (float) $l['unit_price'],
+                // Discount: 'percent' of quantity × rate or 'amount' in rupees; discountAmount is the rupees taken off.
+                'discountType'   => $l['discount_type'] ?? 'percent',
+                'discountValue'  => (float) ($l['discount_value'] ?? 0),
+                'discountAmount' => (float) ($l['discount_amount'] ?? 0),
                 'gstRate'       => (float) $l['gst_rate'],
                 'taxableAmount' => (float) $l['taxable_amount'],
                 'cgst'          => (float) $l['cgst'],

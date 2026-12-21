@@ -10,5 +10,6 @@ export function cashBankAccountLabel(account: CashBankAccount): string {
   return label ? `Bank · ${label}` : 'Bank';
 }
 
-// "Type" column, like the customer ledger: Rcpt (money in) / Pymt (money out).
-export const cashBankEntryType = (entry: CashBankEntry): string => (entry.type === 'receipt' ? 'Rcpt' : 'Pymt');
+// "Type" column, like the customer ledger: Rcpt (money in) / Pymt (money out) / Contra (between own accounts).
+export const cashBankEntryType = (entry: CashBankEntry): string =>
+  entry.type === 'receipt' ? 'Rcpt' : entry.type === 'payment' ? 'Pymt' : 'Contra';

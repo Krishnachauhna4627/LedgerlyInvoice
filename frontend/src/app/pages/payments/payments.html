@@ -98,12 +98,18 @@
                 [disabled]="printingId() === p.id" (click)="print(p)">
                 <app-icon name="printer" [size]="16" />
               </button>
-              <button type="button" class="icon-button" [attr.aria-label]="'Edit payment ' + p.paymentNumber + ' to ' + p.vendorName" (click)="openForm(p)">
-                    <app-icon name="pencil" [size]="16" />
-                  </button>
-                  <button type="button" class="icon-button icon-button--danger" [attr.aria-label]="'Delete payment ' + p.paymentNumber + ' to ' + p.vendorName" (click)="deleting.set(p)">
-                    <app-icon name="trash" [size]="16" />
-                  </button>
+              @if (p.purchaseId) {
+                <a class="icon-button" [routerLink]="['/purchases', p.purchaseId, 'edit']" [attr.aria-label]="'Made by purchase ' + p.purchaseNumber + ': open the purchase to change it'" [title]="'Made by purchase ' + p.purchaseNumber + ': open the purchase to change it'">
+                  <app-icon name="file-text" [size]="16" />
+                </a>
+              } @else {
+                <button type="button" class="icon-button" [attr.aria-label]="'Edit payment ' + p.paymentNumber + ' to ' + p.vendorName" (click)="openForm(p)">
+                      <app-icon name="pencil" [size]="16" />
+                    </button>
+                    <button type="button" class="icon-button icon-button--danger" [attr.aria-label]="'Delete payment ' + p.paymentNumber + ' to ' + p.vendorName" (click)="deleting.set(p)">
+                      <app-icon name="trash" [size]="16" />
+                    </button>
+              }
                 </td>
               </tr>
             }
@@ -124,12 +130,18 @@
                 [disabled]="printingId() === p.id" (click)="print(p)">
                 <app-icon name="printer" [size]="16" />
               </button>
-              <button type="button" class="icon-button" [attr.aria-label]="'Edit payment ' + p.paymentNumber + ' to ' + p.vendorName" (click)="openForm(p)">
-                <app-icon name="pencil" [size]="16" />
-              </button>
-              <button type="button" class="icon-button icon-button--danger" [attr.aria-label]="'Delete payment ' + p.paymentNumber + ' to ' + p.vendorName" (click)="deleting.set(p)">
-                <app-icon name="trash" [size]="16" />
-              </button>
+              @if (p.purchaseId) {
+                <a class="icon-button" [routerLink]="['/purchases', p.purchaseId, 'edit']" [attr.aria-label]="'Made by purchase ' + p.purchaseNumber + ': open the purchase to change it'" [title]="'Made by purchase ' + p.purchaseNumber + ': open the purchase to change it'">
+                  <app-icon name="file-text" [size]="16" />
+                </a>
+              } @else {
+                <button type="button" class="icon-button" [attr.aria-label]="'Edit payment ' + p.paymentNumber + ' to ' + p.vendorName" (click)="openForm(p)">
+                  <app-icon name="pencil" [size]="16" />
+                </button>
+                <button type="button" class="icon-button icon-button--danger" [attr.aria-label]="'Delete payment ' + p.paymentNumber + ' to ' + p.vendorName" (click)="deleting.set(p)">
+                  <app-icon name="trash" [size]="16" />
+                </button>
+              }
             </div>
           </li>
         }

@@ -11,7 +11,7 @@ class ClientModel extends Model
 {
     protected $table         = 'clients';
     protected $returnType    = 'array';
-    protected $allowedFields = ['company_id', 'name', 'address', 'state_code', 'gstin', 'phone', 'email', 'opening_balance'];
+    protected $allowedFields = ['company_id', 'name', 'party_type', 'address', 'state_code', 'gstin', 'phone', 'email', 'opening_balance'];
 
     /**
      * clients.* plus the current customer balance (see LedgerService::BALANCE_SQL) and the party's total
@@ -58,6 +58,8 @@ class ClientModel extends Model
         return [
             'id'        => (int) $row['id'],
             'name'      => $row['name'],
+            // 'party' (customer / vendor), 'expense' head (paid from Payments) or 'income' head (received in Receipts).
+            'partyType' => $row['party_type'] ?? 'party',
             'address'   => $row['address'],
             'stateCode' => $row['state_code'],
             'gstin'     => $row['gstin'],
@@ -83,6 +85,7 @@ class ClientModel extends Model
     {
         return [
             'name'       => $body['name'],
+            'party_type' => $body['partyType'],
             'address'    => $body['address'],
             'state_code' => $body['stateCode'],
             'gstin'      => $body['gstin'],

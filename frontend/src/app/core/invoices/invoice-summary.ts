@@ -32,7 +32,9 @@ export function hsnSummary(lines: InvoiceLine[]): HsnRow[] {
 
 // Per-unit price including tax, for sellers without a GSTIN.
 export function inclusiveRate(line: InvoiceLine): number {
-  return line.quantity ? round2(line.lineTotal / line.quantity) : line.lineTotal;
+  // Before discount: the discount has its own column.
+  const beforeDiscount = line.lineTotal + (line.discountAmount ?? 0);
+  return line.quantity ? round2(beforeDiscount / line.quantity) : beforeDiscount;
 }
 
 // 'YYYY-MM-DD' → 'DD/MM/YYYY', as printed on invoices.

@@ -3,11 +3,13 @@
 namespace App\Libraries;
 
 use App\Exceptions\HttpError;
+use App\Models\CashTransferModel;
 use CodeIgniter\Database\BaseConnection;
 
 /**
- * Cash book and bank books: money in (receipts from customers) and out (payments to vendors) per account,
- * with opening and closing balances and a running balance, in the same shape as the customer ledger.
+ * Cash book and bank books: money in (receipts from customers) and out (payments to vendors) per account, plus
+ * contra entries (cash deposited into / withdrawn from a bank, bank to bank): out of one account, into the other.
+ * With opening and closing balances and a running balance, in the same shape as the customer ledger.
  *
  * Accounts: 'cash'; 'bank-<id>' for each of the company's bank accounts; and 'bank' for bank receipts or
  * payments saved without an account when the company has no bank account to put them in. Bank entries
@@ -162,11 +164,18 @@ class CashBankService
             }
         }
 
-        return false;
+        // A transfer whose bank account was removed.
+        return $this->db->table('cash_transfers')->where('company_id', $companyId)
+            ->groupStart()
+            ->groupStart()->where('from_mode', 'bank')->where('from_bank_account_id', null)->groupEnd()
+            ->orGroupStart()->where('to_mode', 'bank')->where('to_bank_account_id', null)->groupEnd()
+            ->groupEnd()
+            ->countAllResults() > 0;
     }
 
     /**
-     * Receipts (in) and vendor payments (out) of the company, in date order; on the same day in the order entered.
+     * Receipts (in), vendor payments (out) and transfers (out of one account and into another) of the company, in
+     * date order; on the same day in the order entered.
      *
      * @return list<array<string, mixed>>
      */
@@ -199,6 +208,7 @@ class CashBankService
         $all = [
             ...array_map(static fn (array $r): array => $row($r, 'receipt'), $receipts),
             ...array_map(static fn (array $r): array => $row($r, 'payment'), $payments),
+            ...$this->transferMovements($companyId),
         ];
         usort($all, static fn (array $a, array $b): int => strcmp($a['date'], $b['date'])
             ?: strcmp((string) $a['createdAt'], (string) $b['createdAt'])
@@ -206,6 +216,48 @@ class CashBankService
             ?: $a['id'] - $b['id']);
 
         return $all;
+    }
+
+    /**
+     * Each transfer as two movements: 'out' of the account it came from and 'in' to the one it went to. The
+     * party column names the other account ("Cash deposit" / "Cash withdrawal" / "Bank transfer").
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function transferMovements(int $companyId): array
+    {
+        $rows = $this->db->table('cash_transfers')
+            ->select('id, transfer_number, transfer_date, created_at, from_mode, from_bank_account_id, to_mode, to_bank_account_id, amount, reference')
+            ->where('company_id', $companyId)
+            ->get()->getResultArray();
+
+        $movements = [];
+        foreach ($rows as $r) {
+            $label = match (CashTransferModel::kind($r['from_mode'], $r['to_mode'])) {
+                'deposit'    => 'Cash deposit',
+                'withdrawal' => 'Cash withdrawal',
+                default      => 'Bank transfer',
+            };
+            foreach (['from' => 'out', 'to' => 'in'] as $side => $direction) {
+                $bankId      = $r["{$side}_bank_account_id"];
+                $movements[] = [
+                    'type'          => 'transfer',
+                    'id'            => (int) $r['id'],
+                    'date'          => $r['transfer_date'],
+                    'createdAt'     => iso_timestamp($r['created_at']),
+                    'number'        => $r['transfer_number'],
+                    'clientId'      => null,
+                    'party'         => $label,
+                    'reference'     => $r['reference'],
+                    'mode'          => $r["{$side}_mode"],
+                    'bankAccountId' => $bankId === null ? null : (int) $bankId,
+                    'in'            => $direction === 'in' ? (float) $r['amount'] : 0.0,
+                    'out'           => $direction === 'out' ? (float) $r['amount'] : 0.0,
+                ];
+            }
+        }
+
+        return $movements;
     }
 
     /**

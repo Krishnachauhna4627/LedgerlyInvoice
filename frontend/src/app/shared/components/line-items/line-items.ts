@@ -22,6 +22,8 @@ export class LineItems {
   readonly errorFor = input.required<(path: string) => string | null>();
   // false when the document carries no GST (a side without a GSTIN): the GST %, Taxable and Tax columns are hidden.
   readonly showTax = input(true);
+  // Invoices only: a Discount column (% or ₹ per line); the FormArray's groups then have discountType / discountValue.
+  readonly showDiscount = input(false);
 
   readonly picked = output<{ index: number; itemId: number }>();
   readonly newItem = output<number>();
