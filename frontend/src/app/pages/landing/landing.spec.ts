@@ -14,13 +14,20 @@ describe('Landing', () => {
     const fixture = TestBed.createComponent(Landing);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('h1')?.textContent).toContain('GST Billing');
+    const headline = el.querySelector('h1')?.textContent ?? '';
+    expect(headline).toContain('Tired of Manual Billing?');
+    expect(headline).toContain('Switch to Free Digital Invoicing.');
   });
 
-  it('renders all six features', async () => {
+  it('renders all eight features', async () => {
     const fixture = TestBed.createComponent(Landing);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('#features li').length).toBe(6);
+    const items = el.querySelectorAll('#features li');
+    expect(items.length).toBe(8);
+    const text = Array.from(items, (li) => li.textContent ?? '').join(' ');
+    for (const title of ['Create Sale Bills', 'Customer & Vendor Ledgers', 'Purchase Reports', 'Stock Reports']) {
+      expect(text).toContain(title);
+    }
   });
 });
