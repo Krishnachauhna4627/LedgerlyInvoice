@@ -6,6 +6,7 @@ use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Config as DatabaseConfig;
 use CodeIgniter\Test\CIUnitTestCase;
 use Config\Database;
+use Config\Services;
 use ReflectionClass;
 
 /**
@@ -25,7 +26,10 @@ abstract class LedgerlyDatabaseTestCase extends CIUnitTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->mockCache(); // rate limits live in the cache: keep them out of the dev app's cache
+        // Rate limits live in the cache: a fresh one per test, kept out of the dev app's cache. The throttler
+        // service holds on to the cache it was built with, so it is rebuilt too.
+        $this->mockCache();
+        Services::resetSingle('throttler');
 
         $config        = config(Database::class);
         $config->tests = [

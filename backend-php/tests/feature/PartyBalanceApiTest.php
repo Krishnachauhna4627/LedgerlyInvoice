@@ -1,8 +1,6 @@
 <?php
 
-use App\Exceptions\HttpError;
-use CodeIgniter\Test\FeatureTestTrait;
-use CodeIgniter\Test\TestResponse;
+use Tests\Support\LedgerlyApi;
 use Tests\Support\LedgerlyDatabaseTestCase;
 
 /**
@@ -14,80 +12,12 @@ use Tests\Support\LedgerlyDatabaseTestCase;
  */
 final class PartyBalanceApiTest extends LedgerlyDatabaseTestCase
 {
-    use FeatureTestTrait;
-
-    private string $token;
+    use LedgerlyApi;
 
     protected function setUp(): void
     {
         parent::setUp();
-
-        $signup = $this->api('post', 'api/auth/signup', [
-            'name'     => 'Test Owner',
-            'username' => 'test_owner',
-            'email'    => 'owner@example.com',
-            'phone'    => '9876543210',
-            'company'  => 'Test Co',
-            'password' => 'Str0ng!Passw0rd',
-        ], false);
-        $signup->assertStatus(201);
-        $this->token = $this->json($signup)['token'];
-
-        // Invoices need the business state; purchases, payments and the ledger need full access (the free month).
-        $this->testDb->table('companies')->update(['state_code' => '03']);
-        $this->api('post', 'api/subscription/free')->assertStatus(201);
-    }
-
-    /**
-     * @param array<string, mixed> $body
-     */
-    private function api(string $method, string $path, array $body = [], bool $auth = true): TestResponse
-    {
-        // withHeaders() replaces the headers of every later call, so set them each time.
-        return $this->withBodyFormat('json')
-            ->withHeaders($auth ? ['Authorization' => 'Bearer ' . $this->token] : [])
-            ->call($method, $path, $body);
-    }
-
-    /**
-     * Feature tests get the HttpError itself (the JSON exception handler only runs in a real request).
-     */
-    private function assertApiError(int $status, string $message, callable $call): void
-    {
-        try {
-            $call();
-        } catch (HttpError $e) {
-            $this->assertSame($status, $e->status);
-            $this->assertSame($message, $e->getMessage());
-
-            return;
-        }
-        $this->fail("Expected HTTP {$status}");
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function json(TestResponse $response): array
-    {
-        return json_decode($response->getJSON(), true);
-    }
-
-    private function createParty(): int
-    {
-        $res = $this->api('post', 'api/clients', [
-            'name' => 'Both Ways Traders', 'stateCode' => '03', 'address' => null, 'gstin' => null,
-            'phone' => null, 'email' => null, 'openingBalance' => 0,
-        ]);
-        $res->assertStatus(201);
-
-        return $this->json($res)['id'];
-    }
-
-    private function line(float $price): array
-    {
-        return ['itemId' => null, 'description' => 'Goods', 'narration' => null, 'hsnSac' => null,
-            'quantity' => 1, 'unit' => null, 'unitPrice' => $price, 'gstRate' => 0];
+        $this->signUpWithFullAccess();
     }
 
     private function sell(int $party, float $amount, string $number, string $date): void
