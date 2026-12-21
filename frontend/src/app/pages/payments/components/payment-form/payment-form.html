@@ -38,6 +38,8 @@
       />
       @if (errorFor('clientId'); as message) {
         <span id="payment-vendor-error" class="field__error">{{ message }}</span>
+      } @else if (selectedClient(); as c) {
+        <span id="payment-vendor-error" class="hint">Current balance: {{ c.closingBalance | balance }}</span>
       }
     </div>
     <button type="button" class="btn btn--outline new-client" (click)="showClientDialog.set(true)">

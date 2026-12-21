@@ -51,7 +51,8 @@ export interface Client {
   email: string | null;
   // Owed before using the app: positive = due (Dr), negative = advance (Cr).
   openingBalance: number;
-  // Opening balance + sales − receipts (calculated by the server); same sign rule. Customer side only.
+  // Opening balance + sales − receipts (calculated by the server); same sign rule. Customer side only:
+  // not the party's real balance when they are also a vendor. Show closingBalance to users.
   balance: number;
   // The whole party, sales and purchases (calculated by the server):
   // debit = sales invoices + payments made to them; credit = receipts from them + purchases from them.

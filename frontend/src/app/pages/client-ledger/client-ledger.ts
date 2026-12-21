@@ -43,7 +43,7 @@ export class ClientLedger {
   protected readonly rangeInvalid = computed(() => !!this.from() && !!this.to() && this.from() > this.to());
 
   // Prefill for "Record Receipt": whatever the customer currently owes.
-  protected readonly dueAmount = computed(() => Math.max(this.ledger()?.client.balance ?? 0, 0) || null);
+  protected readonly dueAmount = computed(() => Math.max(this.ledger()?.client.closingBalance ?? 0, 0) || null);
 
   constructor() {
     inject(CompanyService)

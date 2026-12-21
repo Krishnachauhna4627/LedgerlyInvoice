@@ -24,7 +24,7 @@
     @if (errorFor('clientId'); as message) {
       <span id="receipt-client-error" class="field__error">{{ message }}</span>
     } @else if (selected(); as c) {
-      <span id="receipt-client-error" class="hint">Current balance: {{ c.balance | balance }}</span>
+      <span id="receipt-client-error" class="hint">Current balance: {{ c.closingBalance | balance }}</span>
     }
   </div>
 

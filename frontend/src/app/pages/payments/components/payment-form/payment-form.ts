@@ -15,6 +15,7 @@ import { ClientForm } from '../../../../shared/components/client-form/client-for
 import { Icon } from '../../../../shared/components/icon/icon';
 import { Modal } from '../../../../shared/components/modal/modal';
 import { PickerOption, SearchPicker } from '../../../../shared/components/search-picker/search-picker';
+import { BalancePipe } from '../../../../shared/pipes/balance.pipe';
 
 type Field = 'paymentNumber' | 'clientId' | 'paymentDate' | 'mode' | 'bankAccountId' | 'amount' | 'reference';
 
@@ -31,7 +32,7 @@ const MESSAGES: Record<Field, Record<string, string>> = {
 // Record / edit money paid to a vendor (payment details only). Emits the saved payment; the parent closes its modal.
 @Component({
   selector: 'app-payment-form',
-  imports: [ReactiveFormsModule, RouterLink, Icon, Modal, SearchPicker, ClientForm],
+  imports: [ReactiveFormsModule, RouterLink, Icon, Modal, SearchPicker, ClientForm, BalancePipe],
   templateUrl: './payment-form.html',
   styleUrl: './payment-form.scss',
 })
