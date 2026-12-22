@@ -180,17 +180,9 @@ class App extends BaseConfig
      *
      * @var array<string, string>
      */
+    // Left empty on purpose: CodeIgniter would take the first X-Forwarded-For entry, which the visitor writes.
+    // Rate limits use client_ip() (app/Common.php) with TRUSTED_PROXY / TRUSTED_PROXY_HEADER from .env instead.
     public array $proxyIPs = [];
-
-    public function __construct()
-    {
-        parent::__construct();
-        // TRUSTED_PROXY / TRUSTED_PROXY_HEADER in .env (see .env.example).
-        $proxy = trim((string) env('TRUSTED_PROXY', ''));
-        if ($proxy !== '') {
-            $this->proxyIPs = [$proxy => trim((string) env('TRUSTED_PROXY_HEADER', 'X-Forwarded-For'))];
-        }
-    }
 
     /**
      * --------------------------------------------------------------------------

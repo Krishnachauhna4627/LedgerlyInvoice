@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\HttpError;
 use CodeIgniter\Model;
 
 /**
@@ -59,6 +60,55 @@ class BankAccountModel extends Model
         $removed = array_diff($existing, $kept);
         if ($removed !== []) {
             $this->where('company_id', $companyId)->whereIn('id', $removed)->delete();
+        }
+    }
+
+    /**
+     * The bank account of a bank receipt / payment / sale / purchase: one of the company's. Once the company has
+     * accounts, one must be chosen: an entry without one would move between bank books whenever the primary
+     * account changed. Not 'bank': null.
+     */
+    public function resolveFor(int $companyId, string $mode, mixed $id, string $field): ?int
+    {
+        if ($mode !== 'bank') {
+            return null;
+        }
+        if ($id === null) {
+            if ($this->where('company_id', $companyId)->countAllResults() > 0) {
+                throw new HttpError(400, 'Please fix the highlighted fields.', [$field => 'Choose the bank account.']);
+            }
+
+            return null;
+        }
+        if (! $this->isOwned($companyId, (int) $id)) {
+            throw new HttpError(400, 'Please fix the highlighted fields.', [$field => 'Choose one of your bank accounts.']);
+        }
+
+        return (int) $id;
+    }
+
+    // Bank entries that can be saved without an account (from before accounts were required, or made while the
+    // company had none): table => [mode column, account column].
+    private const BANK_ENTRIES = [
+        'receipts'        => ['mode', 'bank_account_id'],
+        'vendor_payments' => ['mode', 'bank_account_id'],
+        'invoices'        => ['payment_mode', 'payment_bank_account_id'],
+        'purchases'       => ['payment_mode', 'payment_bank_account_id'],
+    ];
+
+    /**
+     * Gives the company's bank entries without an account its current primary account, so they stay in that book
+     * when accounts are added, reordered or removed. Call before changing the accounts.
+     */
+    public function pinUnassignedEntries(int $companyId): void
+    {
+        $primary = $this->where('company_id', $companyId)->orderBy('position')->orderBy('id')->first();
+        if (! $primary) {
+            return;
+        }
+        foreach (self::BANK_ENTRIES as $table => [$mode, $account]) {
+            $this->db->table($table)->where('company_id', $companyId)->where($mode, 'bank')->where($account, null)
+                ->update([$account => (int) $primary['id']]);
         }
     }
 

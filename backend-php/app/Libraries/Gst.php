@@ -74,11 +74,13 @@ class Gst
     }
 
     /**
-     * Same as the JS Math.round((value + Number.EPSILON) * 100) / 100, so both backends save identical totals.
+     * Rounds to paise, an exact half going up (39,547.645 → 39,547.65). The value is first written with 6 decimals,
+     * which removes binary noise (…644999999) at any size; adding an epsilon only did that below about ₹1.
+     * Same as round2() in frontend core/gst/gst.ts, so the preview matches what is saved.
      */
     public static function round2(float $value): float
     {
-        return floor(($value + PHP_FLOAT_EPSILON) * 100 + 0.5) / 100;
+        return floor((float) (number_format($value, 6, '.', '') . 'e2') + 0.5) / 100;
     }
 
     /**
@@ -146,12 +148,20 @@ class Gst
      */
     public static function calculateLines(array $lines, bool $isInterState, bool $reverseCharge = false, bool $gstApplies = true): array
     {
-        return array_map(static function (array $line) use ($isInterState, $reverseCharge, $gstApplies): array {
+        // calculateLine gives CGST the odd paisa of a line's tax; every other such line gives it to SGST instead,
+        // so the CGST and SGST totals of a bill never drift apart by more than a paisa.
+        $odd = 0;
+
+        return array_map(static function (array $line) use ($isInterState, $reverseCharge, $gstApplies, &$odd): array {
             if (! $gstApplies) {
                 $line['gstRate'] = 0.0;
             }
+            $amounts = self::calculateLine($line, $isInterState, $reverseCharge);
+            if ($amounts['cgst'] !== $amounts['sgst'] && $odd++ % 2 === 1) {
+                [$amounts['cgst'], $amounts['sgst']] = [$amounts['sgst'], $amounts['cgst']];
+            }
 
-            return [...$line, ...self::calculateLine($line, $isInterState, $reverseCharge)];
+            return [...$line, ...$amounts];
         }, $lines);
     }
 

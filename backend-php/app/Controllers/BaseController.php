@@ -126,6 +126,7 @@ abstract class BaseController extends Controller
             $data = self::cleanFields($data, [$field => $steps]);
         }
 
+        $errors += self::textTypeErrors($data, config('Validation')->{$group});
         if (! $this->validateData(self::nanToText($data), $group)) {
             // Wildcard rules report 'lines.*.field' when the list has no entries; the list's own rule covers that.
             $errors += array_filter($this->validator->getErrors(), static fn (string $field): bool => ! str_contains($field, '*'), ARRAY_FILTER_USE_KEY);
@@ -138,6 +139,46 @@ abstract class BaseController extends Controller
         }
 
         return self::onlyRuleFields($data, array_keys(config('Validation')->{$group}));
+    }
+
+    /**
+     * Text fields must hold text (or null). CodeIgniter's permit_empty skips every rule for [] and false, which
+     * then reached the database (a 500 for [], the text "0" for false), and a number like 12.5 in a required text
+     * field was reported as missing.
+     *
+     * @param array<string, mixed>                $data
+     * @param array<string, array<string, mixed>> $rules the group's rules
+     *
+     * @return array<string, string>
+     */
+    private static function textTypeErrors(array $data, array $rules): array
+    {
+        $errors = [];
+        $check  = static function (string $field, mixed $value, array $rule) use (&$errors): void {
+            if ($value === null || is_string($value)) {
+                return;
+            }
+            $required = $rule['errors']['required'] ?? null;
+            $errors[$field] = is_string($required) && str_ends_with($required, ' is required.')
+                ? substr($required, 0, -strlen(' is required.')) . ' must be text.'
+                : 'Invalid input: expected string, received ' . LedgerlyRules::jsType($value);
+        };
+        foreach ($rules as $field => $rule) {
+            if (! is_array($rule) || array_intersect($rule['rules'] ?? [], ['text', 'string']) === []) {
+                continue;
+            }
+            if (preg_match('/^([^.]+)\.\*\.([^.]+)$/', $field, $m)) {
+                foreach (is_array($data[$m[1]] ?? null) && array_is_list($data[$m[1]]) ? $data[$m[1]] : [] as $i => $entry) {
+                    if (is_array($entry) && array_key_exists($m[2], $entry) && ! is_array($entry[$m[2]])) {
+                        $check("{$m[1]}.{$i}.{$m[2]}", $entry[$m[2]], $rule);
+                    }
+                }
+            } elseif (array_key_exists($field, $data)) {
+                $check($field, $data[$field], $rule);
+            }
+        }
+
+        return $errors;
     }
 
     /**

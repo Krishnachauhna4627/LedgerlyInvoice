@@ -51,10 +51,8 @@ class Reports extends BaseController
         };
         $now  = $flows($from, $to);
         $prev = $flows($prevFrom, $prevTo);
-        $receivable     = self::receivableAt($companyId, $to);
-        $payable        = self::payableAt($companyId, $to);
-        $prevReceivable = self::receivableAt($companyId, $prevTo);
-        $prevPayable    = self::payableAt($companyId, $prevTo);
+        ['receivable' => $receivable, 'payable' => $payable]         = self::balancesAt($companyId, $to);
+        ['receivable' => $prevReceivable, 'payable' => $prevPayable] = self::balancesAt($companyId, $prevTo);
 
         // Vendors: saved parties with purchases / payments, plus vendor names on old purchases / payments that aren't
         // linked to a party and match none. Customers: every other saved party (each party is counted once).
@@ -158,14 +156,20 @@ class Reports extends BaseController
         ];
     }
 
+    // Month arithmetic by hand: mktime() reads years 0–100 as 1970–2069, which mislabelled early custom periods.
+    // $m may be out of 1–12 (e.g. 0 is December of the year before).
     private static function monthStart(int $y, int $m): string
     {
-        return date('Y-m-d', mktime(0, 0, 0, $m, 1, $y));
+        $index = $y * 12 + ($m - 1);
+
+        return sprintf('%04d-%02d-01', intdiv($index, 12), $index % 12 + 1);
     }
 
     private static function monthEnd(int $y, int $m): string
     {
-        return date('Y-m-d', mktime(0, 0, 0, $m + 1, 0, $y));
+        $start = self::monthStart($y, $m);
+
+        return substr($start, 0, 8) . (new \DateTimeImmutable($start))->format('t');
     }
 
     /**
@@ -179,46 +183,55 @@ class Reports extends BaseController
     }
 
     /**
-     * What customers owed at the end of $date (opening balance + sales − receipts); advances don't reduce it.
+     * Receivable and payable at the end of $date, the way Ledgers shows them: each party's closing balance
+     * (opening balance + sales + payments to them − receipts from them − purchases from them) counts once, as
+     * receivable when Dr (positive) or payable when Cr (negative). So a party you both sell to and buy from shows
+     * its net balance, and opening balances and advances count. Old purchases / payments not linked to a party
+     * are added per vendor name (bills − payments) when more was billed than paid.
      *
-     * @return array{amount: float, count: int}
+     * @return array{receivable: array{amount: float, count: int}, payable: array{amount: float, count: int}}
      */
-    private static function receivableAt(int $companyId, string $date): array
+    private static function balancesAt(int $companyId, string $date): array
     {
-        $row = db_connect()->query(
-            "SELECT SUM(GREATEST(bal, 0)) AS amount, SUM(bal > 0) AS count FROM (
-               SELECT c.opening_balance
-                 + COALESCE((SELECT SUM(i.grand_total) FROM invoices i WHERE i.client_id = c.id AND i.status <> 'draft' AND i.invoice_date <= ?), 0)
-                 - COALESCE((SELECT SUM(r.amount) FROM receipts r WHERE r.client_id = c.id AND r.receipt_date <= ?), 0) AS bal
-               FROM clients c WHERE c.company_id = ? AND c.party_type = 'party') t",
-            [$date, $date, $companyId],
-        )->getRowArray();
-
-        return ['amount' => Gst::round2((float) ($row['amount'] ?? 0)), 'count' => (int) ($row['count'] ?? 0)];
-    }
-
-    /**
-     * What we owed vendors at the end of $date (purchase bills − payments, per vendor); advances don't reduce it.
-     * A vendor is its saved party (so renaming it, or two vendors with the same name, can't mix up balances);
-     * old bills and payments not linked to a party fall back to the vendor name they were saved with.
-     *
-     * @return array{amount: float, count: int}
-     */
-    private static function payableAt(int $companyId, string $date): array
-    {
-        $vendor = "COALESCE(CONCAT('party:', client_id), CONCAT('name:', vendor_name))";
-        $row    = db_connect()->query(
-            "SELECT SUM(GREATEST(bal, 0)) AS amount, SUM(bal > 0) AS count FROM (
-               SELECT vendor_key, SUM(amt) AS bal FROM (
-                 SELECT {$vendor} AS vendor_key, grand_total AS amt FROM purchases WHERE company_id = ? AND purchase_date <= ?
-                 UNION ALL
-                 SELECT {$vendor} AS vendor_key, -amount AS amt FROM vendor_payments WHERE company_id = ? AND payment_date <= ?
-                   AND (client_id IS NULL OR client_id IN (SELECT id FROM clients WHERE party_type = 'party'))
-               ) u GROUP BY vendor_key) t",
+        $db   = db_connect();
+        $rows = $db->query(
+            "SELECT c.opening_balance
+               + COALESCE((SELECT SUM(i.grand_total) FROM invoices i WHERE i.client_id = c.id AND i.status <> 'draft' AND i.invoice_date <= ?), 0)
+               + COALESCE((SELECT SUM(vp.amount) FROM vendor_payments vp WHERE vp.client_id = c.id AND vp.payment_date <= ?), 0)
+               - COALESCE((SELECT SUM(r.amount) FROM receipts r WHERE r.client_id = c.id AND r.receipt_date <= ?), 0)
+               - COALESCE((SELECT SUM(p.grand_total) FROM purchases p WHERE p.client_id = c.id AND p.purchase_date <= ?), 0) AS bal
+             FROM clients c WHERE c.company_id = ? AND c.party_type = 'party'",
+            [$date, $date, $date, $date, $companyId],
+        )->getResultArray();
+        $unlinked = $db->query(
+            'SELECT SUM(amt) AS bal FROM (
+               SELECT vendor_name, grand_total AS amt FROM purchases WHERE company_id = ? AND client_id IS NULL AND purchase_date <= ?
+               UNION ALL
+               SELECT vendor_name, -amount AS amt FROM vendor_payments WHERE company_id = ? AND client_id IS NULL AND payment_date <= ?
+             ) u GROUP BY vendor_name',
             [$companyId, $date, $companyId, $date],
-        )->getRowArray();
+        )->getResultArray();
 
-        return ['amount' => Gst::round2((float) ($row['amount'] ?? 0)), 'count' => (int) ($row['count'] ?? 0)];
+        $receivable = ['amount' => 0.0, 'count' => 0];
+        $payable    = ['amount' => 0.0, 'count' => 0];
+        foreach ($rows as $row) {
+            $bal = Gst::round2((float) $row['bal']);
+            if ($bal > 0) {
+                $receivable = ['amount' => $receivable['amount'] + $bal, 'count' => $receivable['count'] + 1];
+            } elseif ($bal < 0) {
+                $payable = ['amount' => $payable['amount'] - $bal, 'count' => $payable['count'] + 1];
+            }
+        }
+        foreach ($unlinked as $row) {
+            $bal = Gst::round2((float) $row['bal']);
+            if ($bal > 0) {
+                $payable = ['amount' => $payable['amount'] + $bal, 'count' => $payable['count'] + 1];
+            }
+        }
+        $receivable['amount'] = Gst::round2($receivable['amount']);
+        $payable['amount']    = Gst::round2($payable['amount']);
+
+        return ['receivable' => $receivable, 'payable' => $payable];
     }
 
     /**
@@ -247,15 +260,16 @@ class Reports extends BaseController
         $trend = [];
         for ($i = $months - 1; $i >= 0; $i--) {
             $month   = substr(self::monthStart($ty, $tm - $i), 0, 7);
-            $end     = min(self::monthEnd($ty, $tm - $i), $to);
-            $trend[] = [
+            $end      = min(self::monthEnd($ty, $tm - $i), $to);
+            $balances = self::balancesAt($companyId, $end);
+            $trend[]  = [
                 'month'      => $month,
                 'sales'      => (float) ($sales[$month] ?? 0),
                 'purchases'  => (float) ($purchases[$month] ?? 0),
                 'received'   => (float) ($received[$month] ?? 0),
                 'paid'       => (float) ($paid[$month] ?? 0),
-                'receivable' => self::receivableAt($companyId, $end)['amount'],
-                'payable'    => self::payableAt($companyId, $end)['amount'],
+                'receivable' => $balances['receivable']['amount'],
+                'payable'    => $balances['payable']['amount'],
             ];
         }
 

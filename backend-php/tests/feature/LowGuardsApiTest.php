@@ -91,7 +91,7 @@ final class LowGuardsApiTest extends LedgerlyDatabaseTestCase
         $account = static fn (int $id, string $bank): array => ['id' => $id, 'bankName' => $bank, 'accountNo' => null, 'ifsc' => null, 'openingBalance' => 0];
 
         $this->assertApiError(400, self::INVALID, fn () => $this->api('put', 'api/company', $this->company(['bankAccounts' => [$account($sbi, 'SBI')]])),
-            ['bankAccounts' => "A bank account with cash / bank transfers can't be removed. Delete its transfers first."]);
+            ['bankAccounts' => "A bank account with receipts, payments, bank sales / purchases or transfers can't be removed. Move or delete those entries first."]);
         $this->assertSame(2, $this->testDb->table('company_bank_accounts')->countAllResults());
 
         // An account without transfers can still go.
@@ -118,9 +118,9 @@ final class LowGuardsApiTest extends LedgerlyDatabaseTestCase
     public function testRequiredNamesCannotContainLineBreaks(): void
     {
         $this->assertApiError(400, self::INVALID, fn () => $this->api('post', 'api/clients', $this->party(['name' => "Line\nBreak"])),
-            ['name' => "Party name can't contain line breaks."]);
+            ['name' => "Party name can't contain line breaks or hidden characters."]);
         $this->assertApiError(400, self::INVALID, fn () => $this->api('post', 'api/invoices', $this->invoiceBody($this->party, ['invoiceNumber' => "INV\x01"])),
-            ['invoiceNumber' => "Invoice number can't contain line breaks."]);
+            ['invoiceNumber' => "Invoice number can't contain line breaks or hidden characters."]);
     }
 
     public function testGstinCheckDigitIsVerified(): void

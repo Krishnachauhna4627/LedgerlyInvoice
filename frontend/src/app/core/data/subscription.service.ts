@@ -1,7 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { Observable, of, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { setExportCheck } from '../ui/export-gate';
+import { ToastService } from '../ui/toast.service';
 import { PlanCheckout, SubscriptionOverview } from './models';
 
 // The logged-in company's plan (/api/subscription). Loaded once per session; the plans guard and the
@@ -10,6 +13,18 @@ import { PlanCheckout, SubscriptionOverview } from './models';
 export class SubscriptionService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
+
+  constructor() {
+    // Every CSV download, PDF and print asks this first (core/ui/export-gate.ts).
+    setExportCheck(() => {
+      if (this.canExport()) return true;
+      this.toast.error('Downloads, PDFs and printing are available on paid plans.');
+      void this.router.navigateByUrl('/plans');
+      return false;
+    });
+  }
 
   readonly overview = signal<SubscriptionOverview | null>(null);
   // The free month, a paid plan, or an admin account. The Free plan has no purchases, payments, reports or
@@ -17,6 +32,11 @@ export class SubscriptionService {
   readonly fullAccess = computed(() => {
     const o = this.overview();
     return !o || o.exempt || o.subscription.status === 'trial' || o.subscription.status === 'active';
+  });
+  // Downloads (CSV), PDFs and printing: the free month and paid plans, not the Free plan. True until loaded.
+  readonly canExport = computed(() => {
+    const o = this.overview();
+    return !o || o.exempt || o.subscription.canExport;
   });
   // Keyed by token so logging out or "log in as" another user never reuses the previous company's plan.
   private loadedFor: string | null = null;

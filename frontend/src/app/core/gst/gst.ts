@@ -1,6 +1,8 @@
 // Live-preview copy of backend/src/lib/gst.js. The server recalculates on save; keep the two in step.
 
-export const round2 = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
+// Rounds to paise, an exact half going up (39,547.645 → 39,547.65): writing the value with 6 decimals first removes
+// binary noise at any size. Same as Gst::round2() on the server.
+export const round2 = (value: number): number => Math.floor(Number(value.toFixed(6) + 'e2') + 0.5) / 100;
 
 export type DiscountType = 'percent' | 'amount';
 
@@ -59,6 +61,16 @@ export function calculateLine(line: LineInput, isInterState: boolean, reverseCha
   return { discountAmount, taxableAmount, cgst, sgst, igst, totalTax, lineTotal: round2(taxableAmount + totalTax) };
 }
 
+// Every line's amounts. Every other line whose tax has an odd paisa gives it to SGST instead of CGST, so the
+// CGST and SGST totals stay within a paisa of each other (same as Gst::calculateLines()).
+export function calculateLines(lines: LineInput[], isInterState: boolean, reverseCharge = false, applies = true): LineAmounts[] {
+  let odd = 0;
+  return lines.map((line) => {
+    const a = calculateLine(applies ? line : { ...line, gstRate: 0 }, isInterState, reverseCharge);
+    return a.cgst !== a.sgst && odd++ % 2 === 1 ? { ...a, cgst: a.sgst, sgst: a.cgst } : a;
+  });
+}
+
 export function calculateInvoice(
   lines: LineInput[],
   sellerStateCode: string | null,
@@ -69,7 +81,7 @@ export function calculateInvoice(
 ): { isInterState: boolean; lines: LineAmounts[]; totals: InvoiceTotals } {
   // Without both codes we can't tell; treat as intra-state like the server does when they match.
   const isInterState = !!sellerStateCode && !!placeOfSupplyCode && sellerStateCode !== placeOfSupplyCode;
-  const amounts = lines.map((line) => calculateLine(applies ? line : { ...line, gstRate: 0 }, isInterState, reverseCharge));
+  const amounts = calculateLines(lines, isInterState, reverseCharge, applies);
   const sum = (key: keyof LineAmounts) => round2(amounts.reduce((total, a) => total + a[key], 0));
   const subTotal = sum('taxableAmount');
   const totalTax = sum('totalTax');

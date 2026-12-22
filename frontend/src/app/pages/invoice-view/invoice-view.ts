@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Location } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -14,6 +15,8 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
 import { ReceiptForm } from '../../shared/components/receipt-form/receipt-form';
 import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
+import { exportAllowed } from '../../core/ui/export-gate';
+import { parseRouteId } from '../../core/ui/route-id';
 
 // /invoices/:id — the printable invoice plus actions (edit, duplicate, record receipt, ledger, print, PDF, delete).
 @Component({
@@ -27,7 +30,9 @@ export class InvoiceView {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly location = inject(Location);
-  private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  // 0 (an id that never exists) for anything that isn't a plain positive number, e.g. /1e1 or /0x1, so the page
+  // shows "not found" instead of opening another record.
+  private readonly id = parseRouteId(inject(ActivatedRoute).snapshot.paramMap.get('id')) ?? 0;
   // Page we came from inside the app (null when opened directly), read while this navigation is in progress.
   private readonly cameFrom = this.router.currentNavigation()?.previousNavigation?.finalUrl?.toString() ?? null;
 
@@ -56,7 +61,8 @@ export class InvoiceView {
   private load(): void {
     this.invoices.get(this.id).subscribe({
       next: (invoice) => this.invoice.set(invoice),
-      error: (err: unknown) => this.loadError.set(toApiError(err).message),
+      error: (err: unknown) =>
+        this.loadError.set(err instanceof HttpErrorResponse && err.status === 404 ? "This invoice doesn't exist." : toApiError(err).message),
     });
   }
 
@@ -67,6 +73,7 @@ export class InvoiceView {
   }
 
   protected print(): void {
+    if (!exportAllowed()) return;
     window.print();
   }
 

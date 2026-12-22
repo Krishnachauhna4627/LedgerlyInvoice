@@ -26,7 +26,13 @@ class SignupCodes
     /**
      * Emails a new code to $email. The caller has already checked that the sign-up details are free.
      */
-    public function send(string $email, string $name): void
+    public function send(string $email): void
+    {
+        // One request per address at a time: two at once would both insert (a duplicate-key error).
+        AuthService::withLock('signup-code:' . $email, fn () => $this->sendNow($email));
+    }
+
+    private function sendNow(string $email): void
     {
         $row = $this->db->table('signup_codes')->select('sent_at')->where('email', $email)->get()->getRowArray();
         if ($row && strtotime($row['sent_at'] . ' UTC') > time() - self::RESEND_SECONDS) {
@@ -47,23 +53,40 @@ class SignupCodes
             $this->db->table('signup_codes')->insert(['email' => $email, ...$data]);
         }
 
-        Mailer::send($email, "{$code} is your Gogna sign-up code", implode("\n", [
-            "Hi {$name},",
-            '',
-            'Your code to finish creating your Gogna account is:',
-            '',
-            "    {$code}",
-            '',
-            'It works for ' . (self::VALID_SECONDS / 60) . ' minutes.',
-            '',
-            "If you didn't try to sign up, you can ignore this email: no account is created without this code.",
-        ]));
+        // The address isn't verified yet, so the email carries nothing the person typed (a "name" could be a
+        // scam message sent from our address to anyone).
+        try {
+            Mailer::send($email, "{$code} is your Gogna sign-up code", implode("\n", [
+                'Hello,',
+                '',
+                'Your code to finish creating your Gogna account is:',
+                '',
+                "    {$code}",
+                '',
+                'It works for ' . (self::VALID_SECONDS / 60) . ' minutes.',
+                '',
+                "If you didn't try to sign up, you can ignore this email: no account is created without this code.",
+            ]));
+        } catch (\Throwable $e) {
+            // Not sent: the code can't be used, and asking again straight away is allowed.
+            $this->db->table('signup_codes')->where('email', $email)
+                ->update(['sent_at' => '2000-01-01 00:00:00', 'expires_at' => '2000-01-01 00:00:00']);
+            log_message('error', 'Sign-up code email failed: ' . $e->getMessage());
+
+            throw new HttpError(503, "We couldn't send the email just now. Please try again in a minute.");
+        }
     }
 
     /**
      * Checks the code for $email and uses it up. A wrong code counts against the code's tries.
      */
     public function consume(string $email, string $code): void
+    {
+        // Tries for one address run one at a time, so many sent at once can't get past the try limit.
+        AuthService::withLock('signup-code:' . $email, fn () => $this->consumeNow($email, $code));
+    }
+
+    private function consumeNow(string $email, string $code): void
     {
         $row = $this->db->table('signup_codes')->where('email', $email)->get()->getRowArray();
         if (! $row) {

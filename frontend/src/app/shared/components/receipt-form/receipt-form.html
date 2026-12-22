@@ -56,7 +56,10 @@
       <label class="field__label" for="receipt-bank">Received in bank account</label>
       <select id="receipt-bank" class="input" formControlName="bankAccountId"
         [class.is-invalid]="errorFor('bankAccountId')" [attr.aria-invalid]="!!errorFor('bankAccountId')" aria-describedby="receipt-bank-error">
-        <option [ngValue]="null">Not specified</option>
+        <!-- Once there are accounts one must be chosen (the server asks for it), so the entry stays in its book. -->
+        @if (!bankAccounts().length) {
+          <option [ngValue]="null">Not specified</option>
+        }
         @for (a of bankAccounts(); track a.id; let first = $first) {
           <option [ngValue]="a.id">{{ bankAccountLabel(a) }}{{ first ? ' (primary)' : '' }}</option>
         }

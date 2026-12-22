@@ -19,6 +19,40 @@ class ItemModel extends Model
      *
      * @return array<string, mixed>
      */
+    /**
+     * Lines of a sale / purchase that use a saved product are in that product's unit: stock is kept in it and never
+     * converted (2 BAG of a product kept in KGS would take 2 KGS off). A line without a unit takes the product's.
+     *
+     * @param list<array<string, mixed>> $lines
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function withItemUnits(int $companyId, array $lines): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn (array $l): ?int => isset($l['itemId']) ? (int) $l['itemId'] : null, $lines))));
+        if ($ids === []) {
+            return $lines;
+        }
+        $units  = array_column($this->db->table('items')->select('id, unit')->where('company_id', $companyId)->whereIn('id', $ids)->get()->getResultArray(), 'unit', 'id');
+        $errors = [];
+        foreach ($lines as $i => $line) {
+            $unit = isset($line['itemId']) ? ($units[(int) $line['itemId']] ?? null) : null;
+            if ($unit === null) {
+                continue;
+            }
+            if (($line['unit'] ?? null) === null) {
+                $lines[$i]['unit'] = $unit;
+            } elseif ($line['unit'] !== $unit) {
+                $errors["lines.{$i}.unit"] = "This product's stock is kept in {$unit}: use {$unit}.";
+            }
+        }
+        if ($errors !== []) {
+            throw new HttpError(400, 'Please fix the highlighted fields.', $errors);
+        }
+
+        return $lines;
+    }
+
     public function findOwned(int $companyId, int $id): array
     {
         $row = $this->where('company_id', $companyId)->find($id);

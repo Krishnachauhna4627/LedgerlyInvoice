@@ -121,12 +121,13 @@ class Validation extends BaseConfig
 
     public array $signup = self::PROFILE + [
         'company' => [
-            'rules'  => ['string', 'required', 'max_length[150]', 'single_line'],
+            'rules'  => ['string', 'required', 'visible', 'max_length[150]', 'single_line'],
             'errors' => [
                 'string'      => 'Company name is required.',
                 'required'    => 'Company name is required.',
+                'visible'     => 'Company name is required.',
                 'max_length'  => 'Company name is too long.',
-                'single_line' => "Company name can't contain line breaks.",
+                'single_line' => "Company name can't contain line breaks or hidden characters.",
             ],
         ],
         'password' => [
@@ -174,23 +175,24 @@ class Validation extends BaseConfig
     ];
 
     private const EMAIL = [
-        'rules'  => ['string', 'required', 'max_length[254]', 'valid_email'],
+        'rules'  => ['string', 'required', 'max_length[254]', 'account_email'],
         'errors' => [
-            'string'      => 'Email is required.',
-            'required'    => 'Email is required.',
-            'max_length'  => 'Email is too long.',
-            'valid_email' => 'Enter a valid email address.',
+            'string'        => 'Email is required.',
+            'required'      => 'Email is required.',
+            'max_length'    => 'Email is too long.',
+            'account_email' => 'Enter a valid email address (English letters, numbers and symbols only).',
         ],
     ];
 
     private const PROFILE = [
         'name' => [
-            'rules'  => ['string', 'required', 'max_length[100]', 'single_line'],
+            'rules'  => ['string', 'required', 'visible', 'max_length[100]', 'single_line'],
             'errors' => [
                 'string'      => 'Name is required.',
                 'required'    => 'Name is required.',
+                'visible'     => 'Name is required.',
                 'max_length'  => 'Name is too long.',
-                'single_line' => "Name can't contain line breaks.",
+                'single_line' => "Name can't contain line breaks or hidden characters.",
             ],
         ],
         'username' => [
@@ -305,7 +307,10 @@ class Validation extends BaseConfig
             ],
             'bankAccounts.*.bankName'  => self::optionalText('Bank name', 100),
             'bankAccounts.*.accountNo' => self::optionalText('Account number', 34),
-            'bankAccounts.*.ifsc'      => self::optionalText('IFSC code', 11),
+            'bankAccounts.*.ifsc'      => [
+                'rules'  => ['permit_empty', 'text', 'regex_match[/^[A-Z]{4}0[A-Z0-9]{6}$/]'],
+                'errors' => ['regex_match' => 'Enter a valid 11-character IFSC (e.g. HDFC0001234).'],
+            ],
             // Cash book / bank book opening balances (money there before using the app).
             'cashOpeningBalance'             => self::openingAmount('Cash opening balance'),
             'bankAccounts.*.openingBalance'  => self::openingAmount('Opening balance'),
@@ -337,11 +342,12 @@ class Validation extends BaseConfig
             'email'     => self::OPTIONAL_EMAIL,
             // Owed before using the app: positive = due (Dr), negative = advance (Cr).
             'openingBalance' => [
-                'rules'  => ['permit_empty', 'js_number', 'greater_than_equal_to[-9999999999]', 'less_than_equal_to[9999999999]'],
+                'rules'  => ['permit_empty', 'js_number', 'greater_than_equal_to[-9999999999]', 'less_than_equal_to[9999999999]', 'max_decimals[2]'],
                 'errors' => [
                     'js_number'             => 'Opening balance must be a number.',
                     'greater_than_equal_to' => 'Opening balance is too large.',
                     'less_than_equal_to'    => 'Opening balance is too large.',
+                    'max_decimals'          => 'Opening balance can have at most 2 decimals.',
                 ],
             ],
         ];
@@ -379,7 +385,7 @@ class Validation extends BaseConfig
 
         $this->item = [
             'name'      => self::requiredText('Product/service name', 200),
-            'hsnSac'    => self::optionalText('HSN/SAC', 20),
+            'hsnSac'    => self::HSN_SAC,
             'unit'      => self::UNIT,
             'unitPrice' => self::money('Rate'),
             'gstRate'   => self::GST_RATE,
@@ -435,7 +441,7 @@ class Validation extends BaseConfig
             ],
             'lines.*.description' => self::requiredText('Product/service', 200),
             'lines.*.narration'   => self::optionalText('Narration', 500),
-            'lines.*.hsnSac'      => self::optionalText('HSN/SAC', 20),
+            'lines.*.hsnSac'      => self::HSN_SAC,
             'lines.*.quantity'    => [
                 'rules'  => ['js_number', 'greater_than[0]', 'less_than_equal_to[999999999.999]', 'max_decimals[3]'],
                 'errors' => [
@@ -550,6 +556,12 @@ class Validation extends BaseConfig
         'errors' => ['max_length' => 'Email is too long.', 'optional_email' => 'Enter a valid email address.'],
     ];
 
+    // An HSN (goods) or SAC (services) code: 4, 6 or 8 digits. Free text broke the HSN summary on invoices.
+    private const HSN_SAC = [
+        'rules'  => ['permit_empty', 'text', 'regex_match[/^(\d{4}|\d{6}|\d{8})$/]'],
+        'errors' => ['regex_match' => 'HSN/SAC is 4, 6 or 8 digits.'],
+    ];
+
     private const UNIT = [
         'rules'  => ['unit'],
         'errors' => ['unit' => 'Invalid input'],
@@ -571,12 +583,13 @@ class Validation extends BaseConfig
     private static function requiredText(string $label, int $max): array
     {
         return [
-            'rules'  => ['string', 'required', "max_length[{$max}]", 'single_line'],
+            'rules'  => ['string', 'required', 'visible', "max_length[{$max}]", 'single_line'],
             'errors' => [
                 'string'      => "{$label} is required.",
                 'required'    => "{$label} is required.",
+                'visible'     => "{$label} is required.",
                 'max_length'  => "{$label} is too long.",
-                'single_line' => "{$label} can't contain line breaks.",
+                'single_line' => "{$label} can't contain line breaks or hidden characters.",
             ],
         ];
     }

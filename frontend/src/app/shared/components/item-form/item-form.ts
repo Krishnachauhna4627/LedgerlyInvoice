@@ -11,7 +11,7 @@ type Field = 'name' | 'hsnSac' | 'unitPrice' | 'gstRate' | 'openingStock';
 
 const MESSAGES: Record<Field, Record<string, string>> = {
   name: { required: 'Product/service name is required.', maxlength: 'Product/service name is too long.' },
-  hsnSac: { maxlength: 'HSN/SAC is too long.' },
+  hsnSac: { pattern: 'HSN/SAC is 4, 6 or 8 digits.' },
   unitPrice: { required: 'Rate is required.', min: "Rate can't be negative." },
   gstRate: { required: 'GST % is required.', min: "GST % can't be negative.", max: 'GST % must be 100 or less.' },
   openingStock: { min: "Opening stock can't be negative.", max: 'Opening stock is too large.' },
@@ -36,7 +36,8 @@ export class ItemForm implements OnInit {
   protected readonly units = UNITS;
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
-    hsnSac: ['', Validators.maxLength(20)],
+    // Same rule as the server: 4, 6 or 8 digits (spaces and dashes are ignored).
+    hsnSac: ['', Validators.pattern(/^[\s-]*(\d[\s-]*){4}((\d[\s-]*){2}){0,2}$/)],
     unit: [''],
     unitPrice: [0 as number | null, [Validators.required, Validators.min(0)]],
     gstRate: [18 as number | null, [Validators.required, Validators.min(0), Validators.max(100)]],
@@ -76,7 +77,7 @@ export class ItemForm implements OnInit {
     const v = this.form.getRawValue();
     const input: ItemInput = {
       name: v.name.trim(),
-      hsnSac: v.hsnSac.trim() || null,
+      hsnSac: v.hsnSac.replace(/[\s-]/g, '') || null,
       unit: v.unit || null,
       unitPrice: Number(v.unitPrice),
       gstRate: Number(v.gstRate),

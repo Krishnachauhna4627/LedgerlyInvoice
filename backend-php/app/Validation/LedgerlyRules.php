@@ -50,7 +50,30 @@ class LedgerlyRules
      */
     public function single_line($value): bool
     {
-        return is_string($value) && preg_match('/[\p{Cc}\x{2028}\x{2029}]/u', $value) !== 1;
+        return is_string($value) && preg_match('/[\p{Cc}\x{2028}\x{2029}' . self::BIDI_CONTROLS . ']/u', $value) !== 1;
+    }
+
+    // Characters that reorder text on screen (a name can display reversed or hide what follows).
+    private const BIDI_CONTROLS = '\x{202A}-\x{202E}\x{2066}-\x{2069}';
+
+    /**
+     * Something you can see: not only spaces, no-break / ideographic spaces or zero-width characters
+     * (PHP's trim() leaves those, so "\u{200B}" would count as filled in).
+     */
+    public function visible($value): bool
+    {
+        return is_string($value) && preg_match('/[^\s\p{Z}\p{Cf}]/u', $value) === 1;
+    }
+
+    /**
+     * An account email: plain ASCII and valid. Look-alike addresses with accents or invisible characters
+     * (owner@exámple.com) are refused: the database's accent-insensitive comparison would match them to
+     * someone else's account.
+     */
+    public function account_email($value): bool
+    {
+        return is_string($value) && preg_match('/^[\x21-\x7E]+$/', $value) === 1
+            && filter_var($value, FILTER_VALIDATE_EMAIL) !== false;
     }
 
     /**
@@ -195,12 +218,19 @@ class LedgerlyRules
      */
     public function text($value, ?string &$error = null): bool
     {
-        if (is_string($value)) {
-            return true;
-        }
-        $error = 'Invalid input: expected string, received ' . self::jsType($value);
+        if (! is_string($value)) {
+            $error = 'Invalid input: expected string, received ' . self::jsType($value);
 
-        return false;
+            return false;
+        }
+        // Line breaks and tabs are fine (addresses, terms); other control and text-direction characters are not.
+        if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F' . self::BIDI_CONTROLS . ']/u', $value) === 1) {
+            $error = 'Remove hidden control characters.';
+
+            return false;
+        }
+
+        return true;
     }
 
     /**

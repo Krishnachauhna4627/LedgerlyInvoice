@@ -60,13 +60,18 @@
 
           <div class="field">
             <label class="field__label" for="seller-state">State / GST state code</label>
-            <select id="seller-state" class="input" formControlName="stateCode" aria-describedby="seller-state-hint">
+            <select id="seller-state" class="input" formControlName="stateCode" aria-describedby="seller-state-hint"
+              [class.is-invalid]="errorFor('stateCode')" [attr.aria-invalid]="!!errorFor('stateCode')">
               <option value="">Select state / code</option>
               @for (state of states; track state.code) {
                 <option [value]="state.code">{{ state.code }} — {{ state.name }}</option>
               }
             </select>
-            <span id="seller-state-hint" class="hint">Required to issue invoices.</span>
+            @if (errorFor('stateCode'); as message) {
+              <span id="seller-state-hint" class="field__error">{{ message }}</span>
+            } @else {
+              <span id="seller-state-hint" class="hint">Required to issue invoices.</span>
+            }
           </div>
 
           <div class="field">
@@ -157,13 +162,21 @@
                 <div class="field">
                   <label class="field__label" [for]="'bank-opening-' + i">Opening balance (₹)</label>
                   <input [id]="'bank-opening-' + i" class="input" type="number" step="0.01" formControlName="openingBalance" autocomplete="off"
-                    inputmode="decimal" [attr.aria-describedby]="'bank-opening-hint-' + i" />
-                  <span [id]="'bank-opening-hint-' + i" class="hint">Balance before using the app. Minus if overdrawn.</span>
+                    inputmode="decimal" [attr.aria-describedby]="'bank-opening-hint-' + i"
+                    [class.is-invalid]="bankErrorFor(i, 'openingBalance')" [attr.aria-invalid]="!!bankErrorFor(i, 'openingBalance')" />
+                  @if (bankErrorFor(i, 'openingBalance'); as message) {
+                    <span [id]="'bank-opening-hint-' + i" class="field__error">{{ message }}</span>
+                  } @else {
+                    <span [id]="'bank-opening-hint-' + i" class="hint">Balance before using the app. Minus if overdrawn.</span>
+                  }
                 </div>
               </div>
             </div>
           } @empty {
             <p class="hint">No bank accounts added.</p>
+          }
+          @if (bankListError(); as message) {
+            <p class="field__error" role="alert">{{ message }}</p>
           }
           <div class="bank-list__footer">
             <button type="button" class="btn btn--outline btn--sm" [disabled]="bankAccounts.length >= maxBankAccounts" (click)="addBankAccount()">
@@ -186,8 +199,13 @@
           <div class="field">
             <label class="field__label" for="cash-opening">Opening cash balance (₹)</label>
             <input id="cash-opening" class="input" type="number" step="0.01" formControlName="cashOpeningBalance" autocomplete="off"
-              inputmode="decimal" aria-describedby="cash-opening-hint" />
-            <span id="cash-opening-hint" class="hint">Cash you had before using the app. The cash book starts from here.</span>
+              inputmode="decimal" aria-describedby="cash-opening-hint"
+              [class.is-invalid]="errorFor('cashOpeningBalance')" [attr.aria-invalid]="!!errorFor('cashOpeningBalance')" />
+            @if (errorFor('cashOpeningBalance'); as message) {
+              <span id="cash-opening-hint" class="field__error">{{ message }}</span>
+            } @else {
+              <span id="cash-opening-hint" class="hint">Cash you had before using the app. The cash book starts from here.</span>
+            }
           </div>
         </div>
       </section>

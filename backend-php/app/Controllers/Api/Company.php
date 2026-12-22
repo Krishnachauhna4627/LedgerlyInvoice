@@ -47,12 +47,20 @@ class Company extends BaseController
 
     public function update()
     {
-        $b = $this->validated('seller', self::SELLER_CLEANERS, static function (array $data, array $errors): array {
+        $companyId = $this->companyId();
+        $b = $this->validated('seller', self::SELLER_CLEANERS, static function (array $data, array $errors) use ($companyId): array {
             // Same rule as a party's: intra / inter-state GST is decided by the state, so the GSTIN must belong to it.
             $gstin = $data['gstin'] ?? null;
             $state = $data['stateCode'] ?? null;
-            $valid = ! isset($errors['gstin']) && ! isset($errors['stateCode']) && is_string($gstin) && is_string($state);
-            if ($valid && ! str_starts_with($gstin, $state)) {
+            if (isset($errors['gstin']) || isset($errors['stateCode'])) {
+                return [];
+            }
+            // The state decides CGST + SGST or IGST: needed with a GSTIN, and once invoices exist.
+            if ($state === null && (is_string($gstin)
+                || db_connect()->table('invoices')->where('company_id', $companyId)->countAllResults() > 0)) {
+                return ['stateCode' => 'Choose your state: invoices need it for GST.'];
+            }
+            if (is_string($gstin) && is_string($state) && ! str_starts_with($gstin, $state)) {
                 return ['gstin' => 'GSTIN must start with the selected state code.'];
             }
 
@@ -73,21 +81,21 @@ class Company extends BaseController
         $primary = ['bank_name' => $accounts[0]['bank_name'] ?? null, 'account_no' => $accounts[0]['account_no'] ?? null, 'ifsc' => $accounts[0]['ifsc'] ?? null];
 
         $db = db_connect();
-        // A removed account's transfers would lose that side and fall back to the primary account (money in and
-        // out of the same account). Receipts and payments keep mode "bank" without an account, which is fine.
+        // A removed account's entries would move into another account's book (or lose a side of a transfer), so an
+        // account that has any can't be removed.
         $existing = array_map('intval', array_column(
             $db->table('company_bank_accounts')->select('id')->where('company_id', $this->companyId())->get()->getResultArray(),
             'id',
         ));
         $removed = array_values(array_diff($existing, array_filter(array_column($accounts, 'id'))));
-        if ($removed !== [] && $db->table('cash_transfers')->groupStart()->whereIn('from_bank_account_id', $removed)
-            ->orWhereIn('to_bank_account_id', $removed)->groupEnd()->countAllResults() > 0) {
+        if ($removed !== [] && self::hasBankEntries($removed)) {
             throw new HttpError(400, 'Please fix the highlighted fields.', [
-                'bankAccounts' => "A bank account with cash / bank transfers can't be removed. Delete its transfers first.",
+                'bankAccounts' => "A bank account with receipts, payments, bank sales / purchases or transfers can't be removed. Move or delete those entries first.",
             ]);
         }
 
         $db->transException(true)->transStart();
+        model(BankAccountModel::class)->pinUnassignedEntries($this->companyId());
         $this->companies->update($this->companyId(), [
             'name'       => $b['name'],
             'address'    => $b['address'],
@@ -102,6 +110,28 @@ class Company extends BaseController
         $db->transComplete();
 
         return $this->json($this->current());
+    }
+
+    /**
+     * Whether any receipt, payment, bank sale / purchase or transfer uses one of the accounts $ids.
+     *
+     * @param list<int> $ids
+     */
+    private static function hasBankEntries(array $ids): bool
+    {
+        $db = db_connect();
+        foreach (['receipts' => ['bank_account_id'], 'vendor_payments' => ['bank_account_id'], 'invoices' => ['payment_bank_account_id'],
+            'purchases' => ['payment_bank_account_id'], 'cash_transfers' => ['from_bank_account_id', 'to_bank_account_id']] as $table => $columns) {
+            $query = $db->table($table)->groupStart();
+            foreach ($columns as $column) {
+                $query->orWhereIn($column, $ids);
+            }
+            if ($query->groupEnd()->countAllResults() > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function saveSignature()

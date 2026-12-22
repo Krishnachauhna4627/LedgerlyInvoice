@@ -34,7 +34,7 @@ class Auth extends BaseController
      */
     public function signupCode()
     {
-        RateLimit::perIp('signup-code', $this->request->getIPAddress(), 10, 15 * MINUTE);
+        RateLimit::perIp('signup-code', client_ip(), 10, 15 * MINUTE);
         $data = $this->validated('signupDetails', self::PROFILE_CLEANERS + ['company' => ['trim']]);
         $this->auth->sendSignupCode($data);
 
@@ -49,7 +49,7 @@ class Auth extends BaseController
      */
     public function signup()
     {
-        RateLimit::perIp('signup', $this->request->getIPAddress(), 30, HOUR);
+        RateLimit::perIp('signup', client_ip(), 30, HOUR);
         $data = $this->validated('signup', self::PROFILE_CLEANERS + ['company' => ['trim'], 'code' => ['trim']]);
 
         return $this->response->setStatusCode(201)->setJSON($this->auth->signup($data));
@@ -57,7 +57,7 @@ class Auth extends BaseController
 
     public function login()
     {
-        RateLimit::perIp('login', $this->request->getIPAddress(), 60, MINUTE);
+        RateLimit::perIp('login', client_ip(), 60, MINUTE);
         $data = $this->validated('login', ['login' => ['trim', 'lower']]);
 
         return $this->response->setJSON($this->auth->login($data));
@@ -70,7 +70,7 @@ class Auth extends BaseController
      */
     public function forgotPassword()
     {
-        RateLimit::perIp('forgot', $this->request->getIPAddress(), 10, 15 * MINUTE);
+        RateLimit::perIp('forgot', client_ip(), 10, 15 * MINUTE);
         $email = $this->validated('forgotPassword', ['email' => ['trim', 'lower']])['email'];
 
         register_shutdown_function(function () use ($email) {
@@ -95,7 +95,7 @@ class Auth extends BaseController
      */
     public function resetPassword()
     {
-        RateLimit::perIp('reset', $this->request->getIPAddress(), 10, 15 * MINUTE);
+        RateLimit::perIp('reset', client_ip(), 10, 15 * MINUTE);
         $data = $this->validated('passwordReset', ['token' => ['trim']]);
         $this->auth->resetPasswordWithToken($data['token'], $data['password']);
 
@@ -109,9 +109,25 @@ class Auth extends BaseController
 
     public function updateMe()
     {
-        $data = $this->validated('profile', self::PROFILE_CLEANERS);
+        $data    = $this->validated('profile', self::PROFILE_CLEANERS);
+        $current = service('currentUser');
 
-        return $this->response->setJSON(['user' => $this->auth->updateProfile(service('currentUser')->id, $data)]);
+        // An admin using "Log in as" must not add an email of their own and then reset the password with it.
+        return $this->response->setJSON(['user' => $this->auth->updateProfile($current->id, $data, $current->impersonatorId !== null)]);
+    }
+
+    /**
+     * POST /api/auth/logout — ends this session on the server too: a copy of the token stops working.
+     * A "Log in as" session shares the user's own session, so ending it leaves the user logged in.
+     */
+    public function logout()
+    {
+        $current = service('currentUser');
+        if ($current->impersonatorId === null) {
+            $this->auth->endSession($current->id);
+        }
+
+        return $this->response->setStatusCode(204);
     }
 
     public function changePassword()

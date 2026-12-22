@@ -22,6 +22,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->get('me', 'Auth::me', ['filter' => 'auth']);
         $routes->put('me', 'Auth::updateMe', ['filter' => 'auth']);
         $routes->put('me/password', 'Auth::changePassword', ['filter' => 'auth']);
+        $routes->post('logout', 'Auth::logout', ['filter' => 'auth']);
     });
 
     // The company's plan. No 'subscription' filter: every company can see its plan and choose one.
@@ -111,10 +112,12 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->get('sales', 'Reports::sales', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('sales/export', 'Reports::salesExport', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('purchases', 'Reports::purchases', ['filter' => ['auth', 'subscription:paid']]);
+        // The summary (balances only) is on the Ledgers page for every plan; the books themselves list vendor
+        // payments, a paid feature like the Payments page.
         $routes->get('cash-bank', 'Reports::cashBank');
         // Expenses & Income lives on the paid Reports page.
         $routes->get('heads', 'Reports::heads', ['filter' => ['auth', 'subscription:paid']]);
-        $routes->get('cash-bank/(:segment)', 'Reports::cashBankLedger/$1');
+        $routes->get('cash-bank/(:segment)', 'Reports::cashBankLedger/$1', ['filter' => ['auth', 'subscription:paid']]);
     });
 
     $routes->group('admin', ['filter' => ['auth', 'admin']], static function (RouteCollection $routes) {

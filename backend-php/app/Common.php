@@ -72,3 +72,64 @@ if (! function_exists('today')) {
         return date('Y-m-d');
     }
 }
+
+if (! function_exists('client_ip')) {
+    /**
+     * The visitor's IP address, for rate limits. Behind a reverse proxy (TRUSTED_PROXY in .env: IPs or CIDR ranges,
+     * comma-separated) it is the rightmost address in TRUSTED_PROXY_HEADER (default X-Forwarded-For) that isn't one
+     * of the proxies: each proxy appends the address it saw, so entries further left were written by the visitor
+     * and can be anything.
+     */
+    function client_ip(): string
+    {
+        $remote  = (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+        $proxies = array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXY', ''))));
+        $trusted = static function (string $ip) use ($proxies): bool {
+            foreach ($proxies as $range) {
+                if (ip_in_range($ip, $range)) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        if ($proxies === [] || ! $trusted($remote)) {
+            return $remote;
+        }
+        $header = 'HTTP_' . strtoupper(str_replace('-', '_', trim((string) env('TRUSTED_PROXY_HEADER', 'X-Forwarded-For'))));
+        $chain  = array_map('trim', explode(',', (string) ($_SERVER[$header] ?? '')));
+        for ($i = count($chain) - 1; $i >= 0; $i--) {
+            if (filter_var($chain[$i], FILTER_VALIDATE_IP) === false) {
+                break;
+            }
+            if (! $trusted($chain[$i])) {
+                return $chain[$i];
+            }
+        }
+
+        return $remote;
+    }
+}
+
+if (! function_exists('ip_in_range')) {
+    /**
+     * Whether $ip is $range: one address, or a CIDR block like 10.0.0.0/8 or fd00::/8.
+     */
+    function ip_in_range(string $ip, string $range): bool
+    {
+        [$network, $bits] = array_pad(explode('/', $range, 2), 2, null);
+        $ipBin  = @inet_pton($ip);
+        $netBin = @inet_pton((string) $network);
+        if ($ipBin === false || $netBin === false || strlen($ipBin) !== strlen($netBin)) {
+            return false;
+        }
+        $bits  = $bits === null ? strlen($ipBin) * 8 : max(0, min(strlen($ipBin) * 8, (int) $bits));
+        $bytes = intdiv($bits, 8);
+        if (substr($ipBin, 0, $bytes) !== substr($netBin, 0, $bytes)) {
+            return false;
+        }
+        $rest = $bits % 8;
+
+        return $rest === 0 || ((ord($ipBin[$bytes]) ^ ord($netBin[$bytes])) & (0xFF << (8 - $rest)) & 0xFF) === 0;
+    }
+}

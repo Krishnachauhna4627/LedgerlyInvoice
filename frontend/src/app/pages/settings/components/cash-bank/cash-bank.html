@@ -135,6 +135,11 @@
       <div [class.is-loading]="loading()">
         <app-cash-bank-document [ledger]="l" [company]="company()" />
       </div>
+    } @else if (!fullAccess()) {
+      <div class="panel empty-state">
+        <p class="empty-state__title">The cash & bank books are on paid plans</p>
+        <p>The balances above are on every plan. <a routerLink="/plans">See plans</a> to open each book.</p>
+      </div>
     }
   }
 </div>

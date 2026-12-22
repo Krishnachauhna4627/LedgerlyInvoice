@@ -10,7 +10,7 @@ import { CompanyService } from '../../core/data/company.service';
 import { ItemService } from '../../core/data/item.service';
 import { BankAccount, Client, Item, PaymentMode, PurchaseInput, PurchaseLine, isPartyOf } from '../../core/data/models';
 import { PurchaseService } from '../../core/data/purchase.service';
-import { calculateLine, gstApplies, round2 } from '../../core/gst/gst';
+import { calculateLines, gstApplies, round2 } from '../../core/gst/gst';
 import { stateLabel } from '../../core/gst/gst-states';
 import { todayIso } from '../../core/ui/dates';
 import { parseRouteId } from '../../core/ui/route-id';
@@ -125,7 +125,7 @@ export class PurchaseEditor {
     const ours = this.companyStateCode();
     const isInterState = !!ours && !!this.selectedClient() && this.selectedClient()!.stateCode !== ours;
     const applies = this.gstApplies();
-    const lines = this.value().lines.map((l) => calculateLine(applies ? l : { ...l, gstRate: 0 }, isInterState));
+    const lines = calculateLines(this.value().lines, isInterState, false, applies);
     const sum = (key: 'taxableAmount' | 'cgst' | 'sgst' | 'igst' | 'totalTax') => round2(lines.reduce((t, l) => t + l[key], 0));
     const subTotal = sum('taxableAmount');
     const totalTax = sum('totalTax');

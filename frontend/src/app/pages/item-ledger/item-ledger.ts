@@ -13,6 +13,8 @@ import { formatDmy } from '../../core/ui/dates';
 import { Icon } from '../../shared/components/icon/icon';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
+import { exportAllowed } from '../../core/ui/export-gate';
+import { parseRouteId } from '../../core/ui/route-id';
 
 // /items/:id — stock ledger of one product: opening stock, purchases in, sales out, stock in hand.
 @Component({
@@ -23,7 +25,9 @@ import { InrPipe } from '../../shared/pipes/inr.pipe';
 })
 export class ItemLedger {
   private readonly items = inject(ItemService);
-  private readonly itemId = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  // 0 (an id that never exists) for anything that isn't a plain positive number, e.g. /1e1 or /0x1, so the page
+  // shows "not found" instead of opening another record.
+  private readonly itemId = parseRouteId(inject(ActivatedRoute).snapshot.paramMap.get('id')) ?? 0;
   private readonly toast = inject(ToastService);
   protected readonly company = signal<Company | null>(null);
   protected readonly pdfBusy = signal(false);
@@ -45,6 +49,7 @@ export class ItemLedger {
   }
 
   protected print(): void {
+    if (!exportAllowed()) return;
     window.print();
   }
 

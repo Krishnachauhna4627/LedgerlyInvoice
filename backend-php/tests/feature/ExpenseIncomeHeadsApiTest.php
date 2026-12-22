@@ -150,7 +150,7 @@ final class ExpenseIncomeHeadsApiTest extends LedgerlyDatabaseTestCase
         $this->pay($salary, 10, 'P-1', '2026-12-01');
         $this->assertApiError(400, 'Please fix the highlighted fields.',
             fn () => $this->api('put', "api/clients/{$salary}", ['name' => 'Salary', 'partyType' => 'income']),
-            ['partyType' => "This party has payments, so it can't be an income head."]);
+            ['partyType' => "This head has payments, so it can't be an income head."]);
     }
 
     public function testHeadsAreNotCountedAsCustomersOrVendors(): void

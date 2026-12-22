@@ -119,15 +119,7 @@ class Receipts extends BaseController
      */
     private function withBankAccount(array $body): array
     {
-        if ($body['mode'] !== 'bank' || $body['bankAccountId'] === null) {
-            return ['bankAccountId' => null] + $body;
-        }
-        $id = (int) $body['bankAccountId'];
-        if (! model(BankAccountModel::class)->isOwned($this->companyId(), $id)) {
-            throw new HttpError(400, 'Please fix the highlighted fields.', ['bankAccountId' => 'Choose one of your bank accounts.']);
-        }
-
-        return ['bankAccountId' => $id] + $body;
+        return ['bankAccountId' => model(BankAccountModel::class)->resolveFor($this->companyId(), $body['mode'], $body['bankAccountId'], 'bankAccountId')] + $body;
     }
 
     /**

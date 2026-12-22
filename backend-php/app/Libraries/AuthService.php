@@ -51,6 +51,18 @@ class AuthService
      */
     public function signup(array $data): array
     {
+        // Sign-ups run one at a time: two at once with the same phone number (which has no unique key) would both
+        // pass the check below.
+        return self::withLock('signup', fn () => $this->signupNow($data));
+    }
+
+    /**
+     * @param array<string, string> $data
+     *
+     * @return array{token: string, user: array<string, mixed>}
+     */
+    private function signupNow(array $data): array
+    {
         $this->assertSignupFree($data);
         // The emailed code proves the address is theirs (SignupCodes); it is used up here.
         (new SignupCodes())->consume($data['email'], $data['code']);
@@ -84,7 +96,7 @@ class AuthService
     public function sendSignupCode(array $data): void
     {
         $this->assertSignupFree($data);
-        (new SignupCodes())->send($data['email'], $data['name']);
+        (new SignupCodes())->send($data['email']);
     }
 
     /**
@@ -119,13 +131,21 @@ class AuthService
         $row    = $this->users->select('id, password_hash')->where($column, $data['login'])->first();
         // Failures count per account, so its username and email share one limit (not 10 guesses each).
         $account = $row ? self::loginKey((int) $row['id']) : $data['login'];
-        RateLimit::assertLoginAllowed($account);
-        $valid = password_verify($data['password'], $row['password_hash'] ?? self::DUMMY_HASH);
-        if (! $row || ! $valid) {
-            RateLimit::loginFailed($account);
+        // Tries for one account run one at a time, so many sent at once can't all pass the check before any is
+        // counted (the bcrypt check in between is slow).
+        $valid = self::withLock('login:' . $account, static function () use ($account, $data, $row): bool {
+            RateLimit::assertLoginAllowed($account);
+            $valid = $row && password_verify($data['password'], $row['password_hash']);
+            if (! $row) {
+                password_verify($data['password'], self::DUMMY_HASH); // same time as a real check
+            }
+            $valid ? RateLimit::loginSucceeded($account) : RateLimit::loginFailed($account);
+
+            return $valid;
+        });
+        if (! $valid) {
             throw new HttpError(401, 'Incorrect username/email or password.');
         }
-        RateLimit::loginSucceeded($account);
 
         return $this->createSession($this->getUserById((int) $row['id']));
     }
@@ -135,7 +155,7 @@ class AuthService
      *
      * @return array<string, mixed>|null
      */
-    public function updateProfile(int $id, array $data): ?array
+    public function updateProfile(int $id, array $data, bool $impersonated = false): ?array
     {
         $current = $this->users->select('phone, email, username')->find($id);
         // Once an account has an email it is fixed: changing it here would let anyone holding a session point the
@@ -145,6 +165,9 @@ class AuthService
         $hasEmail = $email !== '';
         if ($current && $hasEmail && $email !== $data['email']) {
             throw new HttpError(400, 'Please fix the highlighted fields.', ['email' => "Email can't be changed."]);
+        }
+        if ($current && ! $hasEmail && $impersonated) {
+            throw new HttpError(403, "You can't add an email while logged in as this user.");
         }
         if ($current && $current['username'] !== $data['username']) {
             self::assertUsernameAllowed($data['username']);
@@ -192,18 +215,16 @@ class AuthService
      */
     public function sendPasswordResetLink(string $email): void
     {
-        // One email per address per window, so repeated clicks (or someone else) can't flood the inbox.
-        // Cache keys can't contain '@', so key on a hash of the email.
-        $cacheKey = 'password_reset_' . md5($email);
+        $user = $this->users->select('id, name, username, email')->where('email', $email)->first();
+        if (! $user) {
+            return;
+        }
+        // One email per account per window, however the address is typed, so nobody can flood the inbox.
+        $cacheKey = 'password_reset_user_' . (int) $user['id'];
         if (cache($cacheKey) !== null) {
             return;
         }
         cache()->save($cacheKey, time(), self::RESET_COOLDOWN_SECONDS);
-
-        $user = $this->users->select('id, name, username')->where('email', $email)->first();
-        if (! $user) {
-            return;
-        }
 
         // Only the hash is stored; the token itself exists only in the email. A new link replaces older ones.
         $token  = bin2hex(random_bytes(32));
@@ -216,7 +237,9 @@ class AuthService
         ]);
 
         $link = self::appUrl() . 'reset-password?token=' . $token;
-        Mailer::send($email, 'Reset your Gogna password', implode("\n", [
+        // Always to the address stored on the account, never the one typed: the database compares emails ignoring
+        // accents and case, so a look-alike address (on someone else's domain) can find this account.
+        Mailer::send((string) $user['email'], 'Reset your Gogna password', implode("\n", [
             "Hi {$user['name']},",
             '',
             'We received a request to reset the password for your Gogna account (username: ' . $user['username'] . ').',
@@ -360,9 +383,18 @@ class AuthService
         'helpdesk', 'billing', 'security', 'staff', 'team', 'official', 'gogna', 'ledgerly', 'api', 'www', 'mail',
         'noreply', 'no_reply', 'postmaster', 'webmaster', 'null', 'undefined'];
 
+    // Words that make any username look official ("admin_", "gogna_support", "admin.team").
+    private const RESERVED_USERNAME_WORDS = ['admin', 'support', 'gogna', 'ledgerly', 'official', 'helpdesk',
+        'noreply', 'postmaster', 'webmaster', 'superuser'];
+
     private static function assertUsernameAllowed(string $username): void
     {
-        if (in_array($username, self::RESERVED_USERNAMES, true)) {
+        $letters  = preg_replace('/[^a-z]/', '', $username);
+        $reserved = in_array($username, self::RESERVED_USERNAMES, true) || in_array($letters, self::RESERVED_USERNAMES, true);
+        foreach (self::RESERVED_USERNAME_WORDS as $word) {
+            $reserved = $reserved || str_contains($letters, $word);
+        }
+        if ($reserved) {
             throw new HttpError(409, 'That username is already taken.', ['username' => 'That username is already taken.']);
         }
     }
@@ -383,9 +415,13 @@ class AuthService
     {
         $lower   = mb_strtolower($password);
         $letters = preg_replace('/[^a-z]/', '', $lower);
+        // The same with look-alike swaps undone (P@ssw0rd, Adm1n), after dropping numbers / symbols at either end.
+        $core    = strtr(preg_replace('/^[^a-z]+|[^a-z]+$/', '', $lower) ?? '', ['0' => 'o', '1' => 'i', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i']);
         $local   = strtolower((string) strstr((string) $email, '@', true));
         $message = match (true) {
-            in_array($letters, self::COMMON_PASSWORD_WORDS, true)
+            in_array($letters, self::COMMON_PASSWORD_WORDS, true),
+            in_array(preg_replace('/[^a-z]/', '', $core), self::COMMON_PASSWORD_WORDS, true),
+            in_array(strtr($core, ['i' => 'l']), self::COMMON_PASSWORD_WORDS, true)
                 => 'This password is too easy to guess. Try a few unrelated words.',
             $username !== null && strlen($username) >= 3 && str_contains($lower, strtolower($username)),
             strlen($local) >= 4 && str_contains($lower, $local)
@@ -394,6 +430,38 @@ class AuthService
         };
         if ($message !== null) {
             throw new HttpError(400, 'Please fix the highlighted fields.', [$field => $message]);
+        }
+    }
+
+    /**
+     * Logs the account out on the server: a new session id makes every token issued so far stop working.
+     */
+    public function endSession(int $userId): void
+    {
+        db_connect()->table('users')->where('id', $userId)->update(['session_id' => bin2hex(random_bytes(16))]);
+    }
+
+    /**
+     * Runs $fn holding a MySQL named lock, so requests for the same $name (an account's login tries, sign-ups)
+     * run one at a time across PHP processes. Waits up to 10 s; past that, asks to try again.
+     *
+     * @template T
+     *
+     * @param callable(): T $fn
+     *
+     * @return T
+     */
+    public static function withLock(string $name, callable $fn): mixed
+    {
+        $db   = db_connect();
+        $lock = 'gogna_' . md5($name); // lock names are limited to 64 characters
+        if ((int) ($db->query('SELECT GET_LOCK(?, 10) AS got', [$lock])->getRow()->got ?? 0) !== 1) {
+            throw new HttpError(429, 'Too many requests at once. Please try again.');
+        }
+        try {
+            return $fn();
+        } finally {
+            $db->query('SELECT RELEASE_LOCK(?)', [$lock]);
         }
     }
 

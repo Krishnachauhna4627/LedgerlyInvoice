@@ -121,15 +121,7 @@ class VendorPayments extends BaseController
             throw new HttpError(400, 'Please fix the highlighted fields.', ['clientId' => 'An income head is received in Receipts, not paid.']);
         }
         $body = ['clientId' => (int) $vendor['id'], 'vendorName' => $vendor['name']] + $body;
-        if ($body['mode'] !== 'bank' || $body['bankAccountId'] === null) {
-            return ['bankAccountId' => null] + $body;
-        }
-        $accountId = (int) $body['bankAccountId'];
-        if (! model(BankAccountModel::class)->isOwned($this->companyId(), $accountId)) {
-            throw new HttpError(400, 'Please fix the highlighted fields.', ['bankAccountId' => 'Choose one of your bank accounts.']);
-        }
-
-        return ['bankAccountId' => $accountId] + $body;
+        return ['bankAccountId' => model(BankAccountModel::class)->resolveFor($this->companyId(), $body['mode'], $body['bankAccountId'], 'bankAccountId')] + $body;
     }
 
     /**

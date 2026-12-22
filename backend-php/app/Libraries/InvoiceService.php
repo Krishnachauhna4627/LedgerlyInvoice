@@ -7,6 +7,7 @@ use App\Models\BankAccountModel;
 use App\Models\ClientModel;
 use App\Models\CompanyModel;
 use App\Models\InvoiceModel;
+use App\Models\ItemModel;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\Database\RawSql;
@@ -234,14 +235,18 @@ class InvoiceService
         $existing = $this->findInvoiceRow($companyId, $id);
         $clientId = $existing['client_id'] === null ? null : (int) $existing['client_id'];
 
-        $this->db->transException(true)->transStart();
-        $this->db->table('invoices')->where('id', $id)->update([
-            'status'  => $status,
-            'paid_at' => $status === 'paid' ? ($existing['paid_at'] ?? new RawSql('CURRENT_TIMESTAMP')) : null,
-        ]);
-        // A cash / bank sale issued from a draft gets its receipt now (and loses it if put back to draft).
-        (new PaidOnSave())->syncInvoiceReceipt($companyId, $id);
-        (new LedgerService())->settleInvoices($clientId);
+        try {
+            $this->db->transException(true)->transStart();
+            $this->db->table('invoices')->where('id', $id)->update([
+                'status'  => $status,
+                'paid_at' => $status === 'paid' ? ($existing['paid_at'] ?? new RawSql('CURRENT_TIMESTAMP')) : null,
+            ]);
+            // A cash / bank sale issued from a draft gets its receipt now (and loses it if put back to draft).
+            (new PaidOnSave())->syncInvoiceReceipt($companyId, $id);
+            (new LedgerService())->settleInvoices($clientId);
+        } catch (DatabaseException $e) {
+            throw self::duplicateNumberError($e);
+        }
 
         $settled = $this->db->table('invoices')->select('status')->where('id', $id)->get()->getRow()->status;
         $issuing = $existing['status'] === 'draft' && $status === 'unpaid';
@@ -249,9 +254,13 @@ class InvoiceService
             $this->db->transRollback();
             $this->db->resetTransStatus();
 
-            throw $status === 'paid'
-                ? new HttpError(409, 'No receipt covers this invoice yet. Record a receipt to mark it paid.')
-                : new HttpError(409, 'Receipts cover this invoice, so it stays paid. Change or delete the receipt first.');
+            throw match (true) {
+                $status === 'paid' => new HttpError(409, 'No receipt covers this invoice yet. Record a receipt to mark it paid.'),
+                // Its receipt was made by the sale itself and can't be deleted on its own.
+                in_array($existing['payment_mode'], ['cash', 'bank'], true)
+                    => new HttpError(409, 'This is a cash / bank sale, so it stays paid. Edit the invoice and set its payment to Credit to mark it unpaid.'),
+                default => new HttpError(409, 'Receipts cover this invoice, so it stays paid. Change or delete the receipt first.'),
+            };
         }
         $this->db->transComplete();
 
@@ -308,7 +317,7 @@ class InvoiceService
         $placeOfSupplyCode = $client['state_code'];
         // No GST unless our business has a GSTIN (Gst::applies()).
         $calc              = Gst::calculateInvoice(
-            $input['lines'],
+            model(ItemModel::class)->withItemUnits($companyId, $input['lines']),
             $seller['state_code'],
             $placeOfSupplyCode,
             (bool) $input['reverseCharge'],
@@ -394,15 +403,7 @@ class InvoiceService
      */
     private function paymentBankAccountId(int $companyId, array $input): ?int
     {
-        if ($input['paymentMode'] !== 'bank' || $input['paymentBankAccountId'] === null) {
-            return null;
-        }
-        $id = (int) $input['paymentBankAccountId'];
-        if (! model(BankAccountModel::class)->isOwned($companyId, $id)) {
-            throw new HttpError(400, 'Please fix the highlighted fields.', ['paymentBankAccountId' => 'Choose one of your bank accounts.']);
-        }
-
-        return $id;
+        return model(BankAccountModel::class)->resolveFor($companyId, $input['paymentMode'], $input['paymentBankAccountId'], 'paymentBankAccountId');
     }
 
     /**

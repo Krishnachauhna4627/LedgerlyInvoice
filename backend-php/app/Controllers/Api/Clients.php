@@ -112,7 +112,13 @@ class Clients extends BaseController
      */
     private function validatedClient(?int $id): array
     {
-        $body = $this->validated('client', self::CLEANERS, function (array $data, array $errors) use ($id): array {
+        $current  = $id === null ? null : db_connect()->table('clients')->select('party_type, opening_balance')->where('id', $id)->get()->getRowArray();
+        $cleaners = self::CLEANERS;
+        if ($current !== null) {
+            // An edit that doesn't send the type keeps it (it used to turn a head back into a party).
+            $cleaners['partyType'] = ['default:' . json_encode($current['party_type'])];
+        }
+        $body = $this->validated('client', $cleaners, function (array $data, array $errors) use ($id, $current): array {
             $type = $data['partyType'];
             if (isset($errors['partyType'])) {
                 return [];
@@ -130,7 +136,7 @@ class Clients extends BaseController
             }
 
             // A head can't hold entries of the other kinds (a party's sales / purchases, the other head's entries).
-            return $id === null ? [] : self::typeChangeError($id, $type);
+            return $id === null || $current === null ? [] : self::typeChangeError($id, $type, $current);
         });
 
         if ($body['partyType'] !== 'party') {
@@ -148,22 +154,37 @@ class Clients extends BaseController
     }
 
     /**
-     * Turning a party into an expense / income head is refused once it has entries a head can't have.
+     * Turning a party into an expense / income head is refused once it has entries or an opening balance: its
+     * receipts would be reported as income (or payments as expenses), and heads keep no opening balance. A head
+     * can't become the other kind of head once it has entries of its own kind.
+     *
+     * @param array{party_type: string, opening_balance: string|float} $current
      *
      * @return array<string, string>
      */
-    private static function typeChangeError(int $id, string $type): array
+    private static function typeChangeError(int $id, string $type, array $current): array
     {
         $db       = db_connect();
         $has      = static fn (string $table): bool => $db->table($table)->where('client_id', $id)->countAllResults() > 0;
+        $head     = $type === 'expense' ? 'an expense head' : 'an income head';
+        if ($current['party_type'] === 'party' && $type !== 'party') {
+            if ((float) $current['opening_balance'] != 0) {
+                return ['partyType' => "This party has an opening balance, so it can't be {$head}. Set it to 0 first."];
+            }
+            foreach (['invoices' => 'sales', 'purchases' => 'purchases', 'receipts' => 'receipts', 'vendor_payments' => 'payments'] as $table => $label) {
+                if ($has($table)) {
+                    return ['partyType' => "This party has {$label}, so it can't be {$head}."];
+                }
+            }
+
+            return [];
+        }
         $notAllowed = $type === 'expense'
             ? ['invoices' => 'sales', 'purchases' => 'purchases', 'receipts' => 'receipts']
             : ['invoices' => 'sales', 'purchases' => 'purchases', 'vendor_payments' => 'payments'];
         foreach ($notAllowed as $table => $label) {
             if ($has($table)) {
-                $head = $type === 'expense' ? 'an expense head' : 'an income head';
-
-                return ['partyType' => "This party has {$label}, so it can't be {$head}."];
+                return ['partyType' => "This head has {$label}, so it can't be {$head}."];
             }
         }
 

@@ -17,6 +17,8 @@ import { ReceiptForm } from '../../shared/components/receipt-form/receipt-form';
 import { BalancePipe } from '../../shared/pipes/balance.pipe';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
 import { LedgerDocument } from './components/ledger-document/ledger-document';
+import { exportAllowed } from '../../core/ui/export-gate';
+import { parseRouteId } from '../../core/ui/route-id';
 
 // /clients/:id — one party's account ledger: sales, receipts, purchases, payments and the balance, date-wise.
 @Component({
@@ -28,7 +30,9 @@ import { LedgerDocument } from './components/ledger-document/ledger-document';
 export class ClientLedger {
   private readonly clients = inject(ClientService);
   private readonly toast = inject(ToastService);
-  private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  // 0 (an id that never exists) for anything that isn't a plain positive number, e.g. /1e1 or /0x1, so the page
+  // shows "not found" instead of opening another record.
+  private readonly id = parseRouteId(inject(ActivatedRoute).snapshot.paramMap.get('id')) ?? 0;
 
   protected readonly ledger = signal<Ledger | null>(null);
   protected readonly company = signal<Company | null>(null);
@@ -79,6 +83,7 @@ export class ClientLedger {
   }
 
   protected print(): void {
+    if (!exportAllowed()) return;
     window.print();
   }
 

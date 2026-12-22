@@ -10,6 +10,7 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
 import { PlanBadge } from '../../shared/components/plan-badge/plan-badge';
 import { StatusBadge } from '../../shared/components/status-badge/status-badge';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
+import { parseRouteId } from '../../core/ui/route-id';
 
 // /admin/users/:id — one user's profile, company, invoices, clients and items (read-only).
 @Component({
@@ -20,7 +21,9 @@ import { InrPipe } from '../../shared/pipes/inr.pipe';
 })
 export class AdminUserDetail {
   private readonly admin = inject(AdminService);
-  private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  // 0 (an id that never exists) for anything that isn't a plain positive number, e.g. /1e1 or /0x1, so the page
+  // shows "not found" instead of opening another record.
+  private readonly id = parseRouteId(inject(ActivatedRoute).snapshot.paramMap.get('id')) ?? 0;
 
   protected readonly detail = signal<Detail | null>(null);
   protected readonly loadError = signal<string | null>(null);

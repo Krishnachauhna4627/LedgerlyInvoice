@@ -111,7 +111,7 @@ export class AppShell {
   }
 
   protected logout(): void {
-    this.auth.logout();
+    this.auth.signOut();
     this.router.navigateByUrl('/login');
   }
 }

@@ -93,7 +93,7 @@ class PurchaseModel extends Model
         $isInterState = ! empty($company['state_code']) && $vendor['state_code'] !== $company['state_code'];
 
         // No GST unless our business has a GSTIN (Gst::applies()).
-        $lines = Gst::calculateLines($body['lines'], $isInterState, false, Gst::applies($company['gstin'] ?? null));
+        $lines = Gst::calculateLines(model(ItemModel::class)->withItemUnits($companyId, $body['lines']), $isInterState, false, Gst::applies($company['gstin'] ?? null));
         $sum   = static fn (string $key): float => Gst::round2(array_reduce($lines, static fn (float $t, array $l): float => $t + $l[$key], 0.0));
         $row   = [
             'purchase_number'   => $body['purchaseNumber'],
@@ -152,21 +152,13 @@ class PurchaseModel extends Model
     }
 
     /**
-     * The bank account a bank purchase was paid from: one of this company's, or null (counts in the primary account).
+     * The bank account a bank purchase was paid from: one of this company's (required once it has accounts).
      *
      * @param array<string, mixed> $body
      */
     private function paymentBankAccountId(int $companyId, array $body): ?int
     {
-        if ($body['paymentMode'] !== 'bank' || $body['paymentBankAccountId'] === null) {
-            return null;
-        }
-        $id = (int) $body['paymentBankAccountId'];
-        if (! model(BankAccountModel::class)->isOwned($companyId, $id)) {
-            throw new HttpError(400, 'Please fix the highlighted fields.', ['paymentBankAccountId' => 'Choose one of your bank accounts.']);
-        }
-
-        return $id;
+        return model(BankAccountModel::class)->resolveFor($companyId, $body['paymentMode'], $body['paymentBankAccountId'], 'paymentBankAccountId');
     }
 
     /**

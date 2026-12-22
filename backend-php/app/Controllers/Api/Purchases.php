@@ -27,7 +27,7 @@ class Purchases extends BaseController
             'itemId'      => ['nullable_number'],
             'description' => ['trim'],
             'narration'   => ['trim', 'empty_to_null'],
-            'hsnSac'      => ['trim', 'empty_to_null'],
+            'hsnSac'      => ['no_spaces_dashes', 'empty_to_null'],
             'quantity'    => ['number'],
             'unit'        => ['empty_to_null'],
             'unitPrice'   => ['number'],

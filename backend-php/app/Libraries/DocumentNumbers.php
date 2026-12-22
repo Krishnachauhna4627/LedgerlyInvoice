@@ -44,6 +44,14 @@ class DocumentNumbers
             }
             $candidate = self::increment($candidate);
         }
+        // A long run of taken numbers (numbers that only look like digits to the database's comparison): fall back
+        // to a date-time number, which is free in practice, rather than failing every save that needs one.
+        for ($try = 0; $try < 5; $try++) {
+            $candidate = gmdate('YmdHis') . random_int(100, 999);
+            if ($db->table($table)->where('company_id', $companyId)->where($column, $candidate)->countAllResults() === 0) {
+                return $candidate;
+            }
+        }
 
         throw new RuntimeException("No free number found for {$table}.");
     }

@@ -13,7 +13,7 @@ class Items extends BaseController
 {
     private const CLEANERS = [
         'name'      => ['trim'],
-        'hsnSac'    => ['trim', 'empty_to_null'],
+        'hsnSac'    => ['no_spaces_dashes', 'empty_to_null'],
         'unit'      => ['empty_to_null'],
         'unitPrice' => ['number'],
         'gstRate'   => ['number'],

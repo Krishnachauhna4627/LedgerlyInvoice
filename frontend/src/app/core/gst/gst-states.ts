@@ -35,4 +35,4 @@ export function gstinChecksumValid(gstin: string): boolean {
 }
 
 // GST rates offered in the product/service dropdown (and as suggestions on invoice lines).
-export const GST_RATES = [0, 0.25, 3, 5, 18];
+export const GST_RATES = [0, 0.25, 3, 5, 18, 40];

@@ -110,7 +110,7 @@ final class DataGuardsApiTest extends LedgerlyDatabaseTestCase
     {
         $id = $this->invoice(['paymentMode' => 'cash']);
 
-        $this->assertApiError(409, 'Receipts cover this invoice, so it stays paid. Change or delete the receipt first.',
+        $this->assertApiError(409, 'This is a cash / bank sale, so it stays paid. Edit the invoice and set its payment to Credit to mark it unpaid.',
             fn () => $this->api('patch', "api/invoices/{$id}/status", ['status' => 'unpaid']));
         $this->assertSame(1, $this->testDb->table('receipts')->countAllResults(), 'its receipt is kept');
     }

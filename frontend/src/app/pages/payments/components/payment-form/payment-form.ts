@@ -98,9 +98,10 @@ export class PaymentForm implements OnInit {
       .subscribe({
         next: (company) => {
           this.bankAccounts.set(company.bankAccounts);
-          // A new bank payment comes from the primary account unless the user picks another.
+          // A bank payment without an account (new, or saved before accounts were required) comes from the primary
+          // account unless the user picks another.
           const control = this.form.controls.bankAccountId;
-          if (!this.payment() && control.value === null && !control.dirty) control.setValue(company.bankAccounts[0]?.id ?? null);
+          if (control.value === null && !control.dirty) control.setValue(company.bankAccounts[0]?.id ?? null);
         },
       });
     this.form.controls.mode.valueChanges.pipe(takeUntilDestroyed()).subscribe((mode) => this.isBank.set(mode === 'bank'));

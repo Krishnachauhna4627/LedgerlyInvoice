@@ -126,14 +126,14 @@ final class AccountGuardsApiTest extends LedgerlyDatabaseTestCase
         $sent = count(Mailer::$outbox);
 
         $this->assertApiError(400, self::INVALID, fn () => $this->api('post', 'api/auth/signup/code', $details, false),
-            ['name' => "Name can't contain line breaks.", 'company' => "Company name can't contain line breaks."]);
+            ['name' => "Name can't contain line breaks or hidden characters.", 'company' => "Company name can't contain line breaks or hidden characters."]);
         $this->assertCount($sent, Mailer::$outbox, 'no email was sent');
     }
 
     public function testProfileNameWithAControlCharacterIsAFieldError(): void
     {
         $this->assertApiError(400, self::INVALID, fn () => $this->api('put', 'api/auth/me', $this->profile(['name' => "Test\u{2028}Owner"])),
-            ['name' => "Name can't contain line breaks."]);
+            ['name' => "Name can't contain line breaks or hidden characters."]);
     }
 
     // ---------- 400, never 500, for requests no client should send ----------

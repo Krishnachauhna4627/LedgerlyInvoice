@@ -7,6 +7,7 @@ import { InvoiceService } from '../../core/invoices/invoice.service';
 import { Icon } from '../../shared/components/icon/icon';
 import { InvoiceDocument } from '../../shared/components/invoice-document/invoice-document';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { exportAllowed } from '../../core/ui/export-gate';
 
 // Loaded a few at a time so printing a long list doesn't flood the server.
 const CONCURRENT_LOADS = 4;
@@ -48,13 +49,14 @@ export class InvoicePrint {
         next: (invoices) => {
           this.invoices.set(invoices);
           // Open the print dialog once the documents are on the page.
-          afterNextRender(() => window.print(), { injector: this.injector });
+          afterNextRender(() => exportAllowed() && window.print(), { injector: this.injector });
         },
         error: (err: unknown) => this.loadError.set(toApiError(err).message),
       });
   }
 
   protected print(): void {
+    if (!exportAllowed()) return;
     window.print();
   }
 }

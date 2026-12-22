@@ -1,4 +1,4 @@
-import { calculateInvoice, calculateLine } from './gst';
+import { calculateInvoice, calculateLine, round2 } from './gst';
 
 describe('calculateLine', () => {
   it('splits intra-state GST into equal CGST and SGST', () => {
@@ -84,5 +84,22 @@ describe('line discount', () => {
   it('adds up discounts in the invoice totals', () => {
     const { totals } = calculateInvoice([line(1, 1000, 18, 'percent', 5), line(1, 200, 0, 'amount', 20)], '03', '03');
     expect(totals).toEqual({ totalDiscount: 70, subTotal: 1130, totalCgst: 85.5, totalSgst: 85.5, totalIgst: 0, totalTax: 171, grandTotal: 1301 });
+  });
+});
+
+describe('rounding and the CGST / SGST split (same as the server)', () => {
+  it('rounds an exact half paisa up, also on large amounts', () => {
+    expect(round2(50 * 79095.29 * 0.01)).toBe(39547.65);
+    expect(round2(91.55 * 32887.7)).toBe(3010868.94);
+    expect(round2(1.005)).toBe(1.01);
+    expect(round2(0.0054)).toBe(0.01);
+  });
+
+  it('keeps the CGST and SGST totals within a paisa on many lines', () => {
+    const lines = Array.from({ length: 10 }, () => ({ quantity: 1, unitPrice: 10.05, gstRate: 18 }));
+    const { totals } = calculateInvoice(lines, '03', '03');
+    expect(totals.totalTax).toBe(18.1);
+    expect(totals.totalCgst).toBe(9.05);
+    expect(totals.totalSgst).toBe(9.05);
   });
 });

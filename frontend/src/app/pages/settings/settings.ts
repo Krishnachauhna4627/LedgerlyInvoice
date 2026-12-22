@@ -14,10 +14,10 @@ import { PageHeader } from '../../shared/components/page-header/page-header';
 import { CashBank } from './components/cash-bank/cash-bank';
 import { SIGNATURE_TYPES, signatureDataUrl } from './signature-image';
 
-type Field = 'name' | 'address' | 'stateCode' | 'gstin' | 'phone' | 'email' | 'terms';
-type BankField = 'bankName' | 'accountNo' | 'ifsc';
+type Field = 'name' | 'address' | 'stateCode' | 'gstin' | 'phone' | 'email' | 'terms' | 'cashOpeningBalance';
+type BankField = 'bankName' | 'accountNo' | 'ifsc' | 'openingBalance';
 type BankAccountGroup = FormGroup<
-  Record<BankField, FormControl<string>> & { id: FormControl<number | null>; openingBalance: FormControl<number | null> }
+  Record<Exclude<BankField, 'openingBalance'>, FormControl<string>> & { id: FormControl<number | null>; openingBalance: FormControl<number | null> }
 >;
 
 // Same limit as the backend.
@@ -29,6 +29,8 @@ const MESSAGES: Record<Field | BankField, Record<string, string>> = {
   name: { required: 'Business name is required.', maxlength: 'Business name is too long.' },
   address: { maxlength: 'Address is too long.' },
   stateCode: {},
+  cashOpeningBalance: { decimals: 'Cash opening balance can have at most 2 decimals.', range: 'Cash opening balance is too large.' },
+  openingBalance: { decimals: 'Opening balance can have at most 2 decimals.', range: 'Opening balance is too large.' },
   gstin: {
     pattern: 'Enter a valid 15-character GSTIN.',
     stateMismatch: 'GSTIN must start with your state code.',
@@ -49,6 +51,15 @@ function gstinValidator(control: AbstractControl): ValidationErrors | null {
   if (!gstinChecksumValid(value)) return { checksum: true };
   const stateCode = control.parent?.get('stateCode')?.value;
   return stateCode && !value.startsWith(stateCode) ? { stateMismatch: true } : null;
+}
+
+// Same limits as the server's opening amounts: up to ₹999 crore either way, at most 2 decimals.
+function openingAmountValidator(control: AbstractControl): ValidationErrors | null {
+  const value = control.value;
+  if (value === null || value === '') return null;
+  const n = Number(value);
+  if (Math.abs(n) > 9_999_999_999) return { range: true };
+  return Math.round(n * 100) / 100 !== n ? { decimals: true } : null;
 }
 
 function ifscValidator(control: AbstractControl): ValidationErrors | null {
@@ -92,7 +103,7 @@ export class Settings {
     email: ['', [Validators.email, Validators.maxLength(254)]],
     terms: ['', Validators.maxLength(4000)],
     // Cash in hand before using the app: where the cash book starts.
-    cashOpeningBalance: this.fb.control<number | null>(0),
+    cashOpeningBalance: this.fb.control<number | null>(0, openingAmountValidator),
     // The first account is the primary one, printed on invoices.
     bankAccounts: this.fb.array<BankAccountGroup>([]),
   });
@@ -103,6 +114,8 @@ export class Settings {
   protected readonly submitted = signal(false);
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
+  // A server error about the bank accounts as a whole (e.g. removing one that has entries).
+  protected readonly bankListError = signal<string | null>(null);
   protected readonly missingState = signal(false);
   protected readonly signature = signal<string | null>(null);
   protected readonly signatureBusy = signal(false);
@@ -211,7 +224,7 @@ export class Settings {
   }
 
   protected bankErrorFor(index: number, field: BankField): string | null {
-    return this.messageFor(this.bankAccounts.at(index).controls[field], field);
+    return this.messageFor(this.bankAccounts.at(index).controls[field] as AbstractControl, field);
   }
 
   protected errorFor(field: Field): string | null {
@@ -228,6 +241,7 @@ export class Settings {
     this.submitted.set(true);
     if (this.form.invalid || this.saving()) return;
     const v = this.form.getRawValue();
+    this.bankListError.set(null);
     const blank = (s: string) => s.trim() || null;
     const input: CompanyInput = {
       name: v.name.trim(),
@@ -238,16 +252,23 @@ export class Settings {
       email: blank(v.email)?.toLowerCase() ?? null,
       terms: blank(v.terms),
       cashOpeningBalance: Number(v.cashOpeningBalance) || 0,
-      bankAccounts: v.bankAccounts
-        .map((a) => ({
-          id: a.id,
-          bankName: blank(a.bankName),
-          accountNo: blank(a.accountNo),
-          ifsc: blank(a.ifsc)?.toUpperCase() ?? null,
-          openingBalance: Number(a.openingBalance) || 0,
-        }))
-        .filter((a) => a.bankName || a.accountNo || a.ifsc || a.openingBalance),
+      bankAccounts: [],
     };
+    // Empty rows aren't sent; remember which form row each sent account is, to put server errors on it.
+    const sentRows: number[] = [];
+    v.bankAccounts.forEach((a, row) => {
+      const account = {
+        id: a.id,
+        bankName: blank(a.bankName),
+        accountNo: blank(a.accountNo),
+        ifsc: blank(a.ifsc)?.toUpperCase() ?? null,
+        openingBalance: Number(a.openingBalance) || 0,
+      };
+      if (account.bankName || account.accountNo || account.ifsc || account.openingBalance) {
+        input.bankAccounts.push(account);
+        sentRows.push(row);
+      }
+    });
     this.saving.set(true);
     this.error.set(null);
     this.companyService.update(input).subscribe({
@@ -261,8 +282,19 @@ export class Settings {
       },
       error: (err: unknown) => {
         const { message, fieldErrors } = toApiError(err);
-        for (const [field, msg] of Object.entries(fieldErrors)) this.form.get(field)?.setErrors({ server: msg });
-        this.error.set(message);
+        const unshown: string[] = [];
+        for (const [field, msg] of Object.entries(fieldErrors)) {
+          if (field === 'bankAccounts') {
+            this.bankListError.set(msg);
+            continue;
+          }
+          const bank = /^bankAccounts\.(\d+)\.(\w+)$/.exec(field);
+          const control = bank ? this.form.get(`bankAccounts.${sentRows[Number(bank[1])]}.${bank[2]}`) : this.form.get(field);
+          if (control) control.setErrors({ server: msg });
+          else unshown.push(msg);
+        }
+        // Anything without a field on the form goes in the message, so nothing is silently refused.
+        this.error.set([message, ...unshown].join(' '));
         this.saving.set(false);
       },
     });
@@ -300,7 +332,7 @@ export class Settings {
       bankName: [account?.bankName ?? '', Validators.maxLength(100)],
       accountNo: [account?.accountNo ?? '', Validators.maxLength(34)],
       ifsc: [account?.ifsc ?? '', ifscValidator],
-      openingBalance: this.fb.control<number | null>(account?.openingBalance ?? 0),
+      openingBalance: this.fb.control<number | null>(account?.openingBalance ?? 0, openingAmountValidator),
     });
   }
 }

@@ -1,8 +1,9 @@
 import { Component, computed, inject, output, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toApiError } from '../../../../core/api/api-error';
 import { CompanyService } from '../../../../core/data/company.service';
 import { CashTransferService } from '../../../../core/data/cash-transfer.service';
+import { SubscriptionService } from '../../../../core/data/subscription.service';
 import { CashBankLedger, CashBankSummaryRow, CashTransfer, Company } from '../../../../core/data/models';
 import { bankAccountLabel } from '../../../../core/receipts/receipt-labels';
 import { DateRange, ReportService } from '../../../../core/data/report.service';
@@ -19,13 +20,14 @@ import { BalancePipe } from '../../../../shared/pipes/balance.pipe';
 import { InrPipe } from '../../../../shared/pipes/inr.pipe';
 import { CashBankDocument } from '../cash-bank-document/cash-bank-document';
 import { CashTransferForm } from '../cash-transfer-form/cash-transfer-form';
+import { exportAllowed } from '../../../../core/ui/export-gate';
 
 // "Cash & Bank" tab of Business Details (/settings?tab=cash-bank): cash in hand and every bank account — opening,
 // money in (receipts), money out (payments to vendors) and closing for a period — and the chosen account's book
 // with a running (daily) balance, like a ledger.
 @Component({
   selector: 'app-cash-bank',
-  imports: [Icon, InrPipe, BalancePipe, CashBankDocument, Modal, CashTransferForm],
+  imports: [Icon, InrPipe, BalancePipe, CashBankDocument, Modal, CashTransferForm, RouterLink],
   templateUrl: './cash-bank.html',
   styleUrl: './cash-bank.scss',
 })
@@ -60,6 +62,7 @@ export class CashBank {
   protected readonly selected = signal(this.route.snapshot.queryParamMap.get('account') ?? 'cash');
 
   protected readonly label = cashBankAccountLabel;
+  protected readonly fullAccess = inject(SubscriptionService).fullAccess;
   protected readonly totals = computed(() => {
     const sum = (key: 'periodOpening' | 'in' | 'out' | 'closing') => round2(this.accounts().reduce((t, a) => t + a[key], 0));
     return { periodOpening: sum('periodOpening'), in: sum('in'), out: sum('out'), closing: sum('closing') };
@@ -96,6 +99,12 @@ export class CashBank {
   }
 
   private loadLedger(): void {
+    // The books list vendor payments: paid plans only (the server answers 402). The summary stays.
+    if (!this.fullAccess()) {
+      this.ledger.set(null);
+      this.loading.set(false);
+      return;
+    }
     this.loading.set(true);
     this.reports.cashBankLedger(this.selected(), this.range()).subscribe({
       next: (ledger) => {
@@ -159,6 +168,7 @@ export class CashBank {
   }
 
   protected print(): void {
+    if (!exportAllowed()) return;
     window.print();
   }
 

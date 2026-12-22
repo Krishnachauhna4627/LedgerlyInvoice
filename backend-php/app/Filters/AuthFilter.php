@@ -47,6 +47,14 @@ class AuthFilter implements FilterInterface
             throw new HttpError(401, 'You were logged out because your account was logged in on another device.');
         }
 
+        // A "Log in as" session ends as soon as the admin who started it is no longer an admin (or is gone).
+        if (isset($payload->imp)) {
+            $admin = db_connect()->table('users')->select('is_admin')->where('id', (int) $payload->imp)->get()->getRow();
+            if (! $admin || ! (bool) $admin->is_admin) {
+                throw new HttpError(401, 'Please log in.');
+            }
+        }
+
         $current            = service('currentUser');
         $current->id        = (int) $user->id;
         $current->companyId = (int) $user->company_id;

@@ -140,6 +140,15 @@ export class AuthService {
     writeToken(null, ADMIN_TOKEN_KEY);
   }
 
+  // The user's own "Log out": also ends the session on the server, so a copy of the token stops working.
+  // (A "log in as" session shares the user's session, so the server keeps that one.)
+  signOut(): void {
+    if (this.token() && !this.isImpersonating()) {
+      this.http.post<void>('/api/auth/logout', {}).subscribe({ error: () => undefined });
+    }
+    this.logout();
+  }
+
   // Ends the session in this browser. `notice` is shown on the login page.
   logout(notice: string | null = null): void {
     this.notice.set(notice);

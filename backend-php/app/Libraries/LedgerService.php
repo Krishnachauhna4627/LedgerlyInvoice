@@ -86,7 +86,8 @@ class LedgerService
             ->orderBy('invoice_date')->orderBy('id')
             ->get()->getResultArray();
         foreach ($invoices as $invoice) {
-            if (in_array((int) $invoice['id'], $paidOnTheSpot, true)) {
+            if (in_array((int) $invoice['id'], $paidOnTheSpot, true) || (float) $invoice['grand_total'] <= 0) {
+                // A ₹0 invoice (e.g. fully discounted) has nothing to pay, whatever older invoices still owe.
                 $status = 'paid';
             } else {
                 $total   = (float) $invoice['grand_total'];
