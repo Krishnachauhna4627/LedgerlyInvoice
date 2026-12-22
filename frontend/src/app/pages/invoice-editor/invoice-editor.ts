@@ -99,7 +99,7 @@ export class InvoiceEditor {
   // /invoices/:id/edit with an id that can't exist shows "not found", never a blank new invoice.
   private readonly idParam = this.route.snapshot.paramMap.get('id');
   private readonly invoiceId = parseRouteId(this.idParam);
-  private readonly duplicateFrom = Number(this.route.snapshot.queryParamMap.get('from')) || null;
+  private readonly duplicateFrom = parseRouteId(this.route.snapshot.queryParamMap.get('from'));
   // A duplicate becomes a plain new invoice once it is saved (see startNextInvoice).
   protected readonly mode = signal<Mode>(this.idParam !== null ? 'edit' : this.duplicateFrom ? 'duplicate' : 'new');
 

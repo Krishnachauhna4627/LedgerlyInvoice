@@ -21,6 +21,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->post('reset-password', 'Auth::resetPassword');
         $routes->get('me', 'Auth::me', ['filter' => 'auth']);
         $routes->put('me', 'Auth::updateMe', ['filter' => 'auth']);
+        $routes->post('me/email-code', 'Auth::emailCode', ['filter' => 'auth']);
         $routes->put('me/password', 'Auth::changePassword', ['filter' => 'auth']);
         $routes->post('logout', 'Auth::logout', ['filter' => 'auth']);
     });

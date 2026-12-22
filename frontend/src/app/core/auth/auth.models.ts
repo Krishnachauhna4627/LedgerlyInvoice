@@ -25,6 +25,8 @@ export interface ProfileUpdate {
   username: string;
   email: string;
   phone: string;
+  // Adding an email to an older account: the code emailed to it (requestEmailCode).
+  emailCode?: string | null;
 }
 
 export interface PasswordChange {

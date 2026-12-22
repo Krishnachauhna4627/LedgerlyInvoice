@@ -20,6 +20,7 @@ import { ShowMore } from '../../shared/components/show-more/show-more';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
 import { PaymentForm } from './components/payment-form/payment-form';
 import { PaymentView } from './components/payment-view/payment-view';
+import { parseRouteId } from '../../core/ui/route-id';
 
 const MODE_LABEL: Record<ReceiptMode, string> = { cash: 'Cash', bank: 'Bank' };
 
@@ -36,9 +37,9 @@ export class Payments {
   private readonly toast = inject(ToastService);
   // ?open=<payment id>&client=<id>&date=<YYYY-MM-DD> (from a party ledger): show that payment (read-only) straight away.
   private readonly urlParams = inject(ActivatedRoute).snapshot.queryParamMap;
-  private openId: number | null = Number(this.urlParams.get('open')) || null;
+  private openId: number | null = parseRouteId(this.urlParams.get('open'));
   // Party whose ledger we came from (?open + ?client), for the "Back to ledger" buttons; null otherwise.
-  protected readonly ledgerClientId = this.openId ? Number(this.urlParams.get('client')) || null : null;
+  protected readonly ledgerClientId = this.openId ? parseRouteId(this.urlParams.get('client')) : null;
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   // Whether there is an in-app page to go back to (false when this URL was opened directly).

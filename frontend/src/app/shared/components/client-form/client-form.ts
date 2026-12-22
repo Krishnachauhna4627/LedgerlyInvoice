@@ -7,6 +7,7 @@ import { Client, ClientInput, PARTY_TYPES, PartyType } from '../../../core/data/
 import { GST_STATES, GSTIN_PATTERN, gstinChecksumValid } from '../../../core/gst/gst-states';
 import { MOBILE_PATTERN, toMobileDigits } from '../../../core/ui/phone';
 import { ToastService } from '../../../core/ui/toast.service';
+import { maxDecimals } from '../../../core/ui/amount-validators';
 
 type Field = 'name' | 'address' | 'stateCode' | 'gstin' | 'phone' | 'email' | 'openingAmount';
 
@@ -21,7 +22,7 @@ const MESSAGES: Record<Field, Record<string, string>> = {
   },
   phone: { pattern: 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.' },
   email: { email: 'Enter a valid email address.', maxlength: 'Email is too long.' },
-  openingAmount: { min: "Opening balance can't be negative.", max: 'Opening balance is too large.' },
+  openingAmount: { min: "Opening balance can't be negative.", max: 'Opening balance is too large.', decimals: 'Opening balance can have at most 2 decimals.' },
 };
 
 // Customers / vendors need a state; heads take the business's own.
@@ -68,7 +69,7 @@ export class ClientForm implements OnInit {
     phone: ['', Validators.pattern(MOBILE_PATTERN)],
     email: ['', [Validators.email, Validators.maxLength(254)]],
     // Stored as one signed number (due = positive); entered as an amount plus Due / Advance.
-    openingAmount: [0 as number | null, [Validators.min(0), Validators.max(9_999_999_999)]],
+    openingAmount: [0 as number | null, [Validators.min(0), Validators.max(9_999_999_999), maxDecimals(2)]],
     openingType: this.fb.control<'due' | 'advance'>('due'),
   });
   protected readonly submitted = signal(false);
@@ -127,9 +128,11 @@ export class ClientForm implements OnInit {
 
   protected submit(): void {
     this.submitted.set(true);
-    if (this.form.invalid || this.submitting()) return;
+    const head = this.form.controls.partyType.value !== 'party';
+    // A head keeps only its name (and state): fields hidden for it mustn't block saving.
+    const invalid = head ? this.form.controls.name.invalid || this.form.controls.stateCode.invalid : this.form.invalid;
+    if (invalid || this.submitting()) return;
     const v = this.form.getRawValue();
-    const head = v.partyType !== 'party';
     const input: ClientInput = {
       partyType: v.partyType,
       name: v.name.trim(),

@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { toApiError } from '../../../../core/api/api-error';
+import { openingAmountMessage, openingAmountValidator } from '../../../../core/ui/amount-validators';
 import { CompanyService } from '../../../../core/data/company.service';
 import { BankAccountInput, CashBankAccount, Company } from '../../../../core/data/models';
 import { companyInput } from '../../cash-bank-accounts';
@@ -39,7 +40,7 @@ export class CashBankForm implements OnInit {
     bankName: ['', Validators.maxLength(100)],
     accountNo: ['', Validators.maxLength(34)],
     ifsc: ['', ifscValidator],
-    openingBalance: this.fb.control<number | null>(0),
+    openingBalance: this.fb.control<number | null>(0, openingAmountValidator),
     primary: [false],
   });
 
@@ -60,12 +61,33 @@ export class CashBankForm implements OnInit {
     });
   }
 
-  protected errorFor(field: 'bankName' | 'accountNo' | 'ifsc'): string | null {
+  protected errorFor(field: 'bankName' | 'accountNo' | 'ifsc' | 'openingBalance'): string | null {
     const control = this.form.controls[field];
     if (!control.errors || !(control.touched || this.submitted())) return null;
+    if (field === 'openingBalance') return openingAmountMessage(control.errors);
     if (control.errors['server']) return control.errors['server'];
     if (field === 'ifsc') return 'Enter a valid 11-character IFSC (e.g. HDFC0001234).';
     return field === 'bankName' ? 'Bank name is too long.' : 'Account number is too long.';
+  }
+
+  // The server checks the whole company: errors on this account or amount go on its fields; any other (an older
+  // GSTIN, state or another account that no longer passes the checks) can only be fixed in Business Details.
+  private showErrors(apiError: { message: string; fieldErrors: Record<string, string> }, index: number): void {
+    const elsewhere: string[] = [];
+    for (const [key, message] of Object.entries(apiError.fieldErrors)) {
+      const mine = key.match(/^bankAccounts\.(\d+)\.(bankName|accountNo|ifsc|openingBalance)$/);
+      const field = key === 'cashOpeningBalance' && this.isCash() ? 'openingBalance' : mine && Number(mine[1]) === index ? mine[2] : null;
+      if (field) {
+        const control = this.form.get(field);
+        control?.setErrors({ ...(control.errors ?? {}), server: message });
+        control?.markAsTouched();
+      } else {
+        elsewhere.push(message);
+      }
+    }
+    this.error.set(
+      elsewhere.length ? `Fix these in Business Details first: ${elsewhere.join(' ')}` : apiError.message,
+    );
   }
 
   protected submit(): void {
@@ -77,26 +99,28 @@ export class CashBankForm implements OnInit {
     const c = this.company();
     let cashOpening = c.cashOpeningBalance ?? 0;
     let accounts: BankAccountInput[] = c.bankAccounts.map((b) => ({ ...b }));
+    let edited: BankAccountInput | null = null;
 
     if (this.isCash()) {
       cashOpening = opening;
     } else {
-      const edited: BankAccountInput = {
+      const row: BankAccountInput = {
         id: this.account()?.bankAccountId ?? null,
         bankName: blank(v.bankName),
         accountNo: blank(v.accountNo),
         ifsc: blank(v.ifsc)?.toUpperCase() ?? null,
         openingBalance: opening,
       };
-      if (!edited.bankName && !edited.accountNo && !edited.ifsc) {
+      edited = row;
+      if (!row.bankName && !row.accountNo && !row.ifsc) {
         this.error.set('Enter the bank name, account number or IFSC.');
         return;
       }
-      const index = accounts.findIndex((b) => b.id !== null && b.id === edited.id);
-      if (index >= 0) accounts[index] = edited;
-      else accounts.push(edited);
+      const index = accounts.findIndex((b) => b.id !== null && b.id === row.id);
+      if (index >= 0) accounts[index] = row;
+      else accounts.push(row);
       // The first account is the primary one, printed on invoices.
-      if (v.primary) accounts = [edited, ...accounts.filter((b) => b !== edited)];
+      if (v.primary) accounts = [row, ...accounts.filter((b) => b !== row)];
     }
 
     this.submitting.set(true);
@@ -107,7 +131,7 @@ export class CashBankForm implements OnInit {
         this.saved.emit(company);
       },
       error: (err: unknown) => {
-        this.error.set(toApiError(err).message);
+        this.showErrors(toApiError(err), edited === null ? -1 : accounts.indexOf(edited));
         this.submitting.set(false);
       },
     });

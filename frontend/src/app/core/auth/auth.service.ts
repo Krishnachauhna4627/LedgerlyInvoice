@@ -101,6 +101,11 @@ export class AuthService {
     );
   }
 
+  // An older account without an email: emails a code to the address it wants to add.
+  requestEmailCode(email: string): Observable<{ message: string; expiresInMinutes: number }> {
+    return this.http.post<{ message: string; expiresInMinutes: number }>('/api/auth/me/email-code', { email });
+  }
+
   updateProfile(body: ProfileUpdate): Observable<User> {
     return this.http.put<{ user: User }>('/api/auth/me', body).pipe(
       map(({ user }) => {
@@ -133,6 +138,8 @@ export class AuthService {
   returnToAdmin(): void {
     const admin = this.adminToken();
     if (!admin) return;
+    // End the "log in as" token on the server too (sent with it, before switching back), so a copy stops working.
+    this.endOnServer();
     this.token.set(admin);
     this.user.set(null);
     writeToken(admin);
@@ -140,13 +147,16 @@ export class AuthService {
     writeToken(null, ADMIN_TOKEN_KEY);
   }
 
-  // The user's own "Log out": also ends the session on the server, so a copy of the token stops working.
-  // (A "log in as" session shares the user's session, so the server keeps that one.)
+  // "Log out": also ends the session on the server, so a copy of the token stops working. For a "log in as"
+  // session the server ends just that token; the user stays logged in on their own device.
   signOut(): void {
-    if (this.token() && !this.isImpersonating()) {
-      this.http.post<void>('/api/auth/logout', {}).subscribe({ error: () => undefined });
-    }
+    this.endOnServer();
     this.logout();
+  }
+
+  // Sent with the current token (the interceptor reads it when the request starts, i.e. right here).
+  private endOnServer(): void {
+    if (this.token()) this.http.post<void>('/api/auth/logout', {}).subscribe({ error: () => undefined });
   }
 
   // Ends the session in this browser. `notice` is shown on the login page.

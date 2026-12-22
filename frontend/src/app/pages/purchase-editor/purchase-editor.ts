@@ -64,7 +64,7 @@ export class PurchaseEditor {
   private readonly idParam = this.routeSnapshot.paramMap.get('id');
   private readonly purchaseId = parseRouteId(this.idParam);
   // Party whose ledger we came from (?client=<id>), for the "Back to ledger" buttons; null otherwise.
-  protected readonly ledgerClientId = Number(this.routeSnapshot.queryParamMap.get('client')) || null;
+  protected readonly ledgerClientId = parseRouteId(this.routeSnapshot.queryParamMap.get('client'));
   // Whether there is an in-app page to go back to (false when this URL was opened directly).
   private readonly hasPrevious = !!this.router.currentNavigation()?.previousNavigation;
 

@@ -13,6 +13,7 @@ import { Icon } from '../../shared/components/icon/icon';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { CashBank } from './components/cash-bank/cash-bank';
 import { SIGNATURE_TYPES, signatureDataUrl } from './signature-image';
+import { openingAmountValidator } from '../../core/ui/amount-validators';
 
 type Field = 'name' | 'address' | 'stateCode' | 'gstin' | 'phone' | 'email' | 'terms' | 'cashOpeningBalance';
 type BankField = 'bankName' | 'accountNo' | 'ifsc' | 'openingBalance';
@@ -54,14 +55,6 @@ function gstinValidator(control: AbstractControl): ValidationErrors | null {
 }
 
 // Same limits as the server's opening amounts: up to ₹999 crore either way, at most 2 decimals.
-function openingAmountValidator(control: AbstractControl): ValidationErrors | null {
-  const value = control.value;
-  if (value === null || value === '') return null;
-  const n = Number(value);
-  if (Math.abs(n) > 9_999_999_999) return { range: true };
-  return Math.round(n * 100) / 100 !== n ? { decimals: true } : null;
-}
-
 function ifscValidator(control: AbstractControl): ValidationErrors | null {
   const value = String(control.value ?? '').trim().toUpperCase();
   return value && !IFSC_PATTERN.test(value) ? { pattern: true } : null;
@@ -289,6 +282,11 @@ export class Settings {
             continue;
           }
           const bank = /^bankAccounts\.(\d+)\.(\w+)$/.exec(field);
+          // The account's id is a hidden control: its error goes in the list message, not on a field nobody sees.
+          if (bank && bank[2] === 'id') {
+            this.bankListError.set(msg);
+            continue;
+          }
           const control = bank ? this.form.get(`bankAccounts.${sentRows[Number(bank[1])]}.${bank[2]}`) : this.form.get(field);
           if (control) control.setErrors({ server: msg });
           else unshown.push(msg);

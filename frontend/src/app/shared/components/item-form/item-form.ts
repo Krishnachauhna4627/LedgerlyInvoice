@@ -6,15 +6,16 @@ import { Item, ItemInput } from '../../../core/data/models';
 import { UNITS } from '../../../core/data/units';
 import { GST_RATES } from '../../../core/gst/gst-states';
 import { ToastService } from '../../../core/ui/toast.service';
+import { maxDecimals } from '../../../core/ui/amount-validators';
 
 type Field = 'name' | 'hsnSac' | 'unitPrice' | 'gstRate' | 'openingStock';
 
 const MESSAGES: Record<Field, Record<string, string>> = {
   name: { required: 'Product/service name is required.', maxlength: 'Product/service name is too long.' },
   hsnSac: { pattern: 'HSN/SAC is 4, 6 or 8 digits.' },
-  unitPrice: { required: 'Rate is required.', min: "Rate can't be negative." },
-  gstRate: { required: 'GST % is required.', min: "GST % can't be negative.", max: 'GST % must be 100 or less.' },
-  openingStock: { min: "Opening stock can't be negative.", max: 'Opening stock is too large.' },
+  unitPrice: { required: 'Rate is required.', min: "Rate can't be negative.", max: 'Rate is too large.', decimals: 'Rate can have at most 2 decimals.' },
+  gstRate: { required: 'GST % is required.', min: "GST % can't be negative.", max: 'GST % must be 100 or less.', decimals: 'GST % can have at most 2 decimals.' },
+  openingStock: { min: "Opening stock can't be negative.", max: 'Opening stock is too large.', decimals: 'Opening stock can have at most 3 decimals.' },
 };
 
 // Add / edit a saved product or service. Emits the saved item; the parent closes its modal.
@@ -39,10 +40,11 @@ export class ItemForm implements OnInit {
     // Same rule as the server: 4, 6 or 8 digits (spaces and dashes are ignored).
     hsnSac: ['', Validators.pattern(/^[\s-]*(\d[\s-]*){4}((\d[\s-]*){2}){0,2}$/)],
     unit: [''],
-    unitPrice: [0 as number | null, [Validators.required, Validators.min(0)]],
-    gstRate: [18 as number | null, [Validators.required, Validators.min(0), Validators.max(100)]],
+    // Same limits as the server.
+    unitPrice: [0 as number | null, [Validators.required, Validators.min(0), Validators.max(9_999_999_999), maxDecimals(2)]],
+    gstRate: [18 as number | null, [Validators.required, Validators.min(0), Validators.max(100), maxDecimals(2)]],
     // Empty means 0.
-    openingStock: [null as number | null, [Validators.min(0), Validators.max(1_000_000_000)]],
+    openingStock: [null as number | null, [Validators.min(0), Validators.max(999_999_999.999), maxDecimals(3)]],
   });
   protected readonly submitted = signal(false);
   protected readonly submitting = signal(false);

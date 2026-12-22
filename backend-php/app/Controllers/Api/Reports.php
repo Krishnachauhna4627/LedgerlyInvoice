@@ -193,45 +193,82 @@ class Reports extends BaseController
      */
     private static function balancesAt(int $companyId, string $date): array
     {
-        $db   = db_connect();
+        return self::balancesAtDates($companyId, [$date])[$date];
+    }
+
+    /**
+     * balancesAt() for several dates in one query (the dashboard trend asks for every month's end): each party's
+     * movements are summed per date bucket (up to the first date, then up to each next one) and added up in order.
+     *
+     * @param list<string> $dates 'YYYY-MM-DD'
+     *
+     * @return array<string, array{receivable: array{amount: float, count: int}, payable: array{amount: float, count: int}}>
+     */
+    private static function balancesAtDates(int $companyId, array $dates): array
+    {
+        $dates = array_values(array_unique(array_filter($dates, static fn (string $d): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1)));
+        sort($dates);
+        $db     = db_connect();
+        $bucket = static function (string $column) use ($dates, $db): string {
+            $cases = '';
+            foreach ($dates as $index => $date) {
+                $cases .= " WHEN {$column} <= " . $db->escape($date) . " THEN {$index}";
+            }
+
+            return "CASE{$cases} END";
+        };
+        $last    = $db->escape(end($dates));
+        $company = (int) $companyId;
+        $party   = "JOIN clients c ON c.id = t.client_id AND c.party_type = 'party'";
+        // Party balances are Dr-positive; unlinked vendors ("v" keys) too: bills count minus, payments plus.
         $rows = $db->query(
-            "SELECT c.opening_balance
-               + COALESCE((SELECT SUM(i.grand_total) FROM invoices i WHERE i.client_id = c.id AND i.status <> 'draft' AND i.invoice_date <= ?), 0)
-               + COALESCE((SELECT SUM(vp.amount) FROM vendor_payments vp WHERE vp.client_id = c.id AND vp.payment_date <= ?), 0)
-               - COALESCE((SELECT SUM(r.amount) FROM receipts r WHERE r.client_id = c.id AND r.receipt_date <= ?), 0)
-               - COALESCE((SELECT SUM(p.grand_total) FROM purchases p WHERE p.client_id = c.id AND p.purchase_date <= ?), 0) AS bal
-             FROM clients c WHERE c.company_id = ? AND c.party_type = 'party'",
-            [$date, $date, $date, $date, $companyId],
-        )->getResultArray();
-        $unlinked = $db->query(
-            'SELECT SUM(amt) AS bal FROM (
-               SELECT vendor_name, grand_total AS amt FROM purchases WHERE company_id = ? AND client_id IS NULL AND purchase_date <= ?
-               UNION ALL
-               SELECT vendor_name, -amount AS amt FROM vendor_payments WHERE company_id = ? AND client_id IS NULL AND payment_date <= ?
-             ) u GROUP BY vendor_name',
-            [$companyId, $date, $companyId, $date],
+            "SELECT k, b, SUM(amt) AS amt FROM (
+               SELECT CONCAT('c', id) AS k, 0 AS b, opening_balance AS amt FROM clients WHERE company_id = {$company} AND party_type = 'party'
+               UNION ALL SELECT CONCAT('c', t.client_id), {$bucket('t.invoice_date')}, t.grand_total FROM invoices t {$party}
+                 WHERE t.company_id = {$company} AND t.status <> 'draft' AND t.invoice_date <= {$last}
+               UNION ALL SELECT CONCAT('c', t.client_id), {$bucket('t.payment_date')}, t.amount FROM vendor_payments t {$party}
+                 WHERE t.company_id = {$company} AND t.payment_date <= {$last}
+               UNION ALL SELECT CONCAT('c', t.client_id), {$bucket('t.receipt_date')}, -t.amount FROM receipts t {$party}
+                 WHERE t.company_id = {$company} AND t.receipt_date <= {$last}
+               UNION ALL SELECT CONCAT('c', t.client_id), {$bucket('t.purchase_date')}, -t.grand_total FROM purchases t {$party}
+                 WHERE t.company_id = {$company} AND t.purchase_date <= {$last}
+               UNION ALL SELECT CONCAT('v', COALESCE(vendor_name, '')), {$bucket('purchase_date')}, -grand_total FROM purchases
+                 WHERE company_id = {$company} AND client_id IS NULL AND purchase_date <= {$last}
+               UNION ALL SELECT CONCAT('v', COALESCE(vendor_name, '')), {$bucket('payment_date')}, amount FROM vendor_payments
+                 WHERE company_id = {$company} AND client_id IS NULL AND payment_date <= {$last}
+             ) u GROUP BY k, b",
         )->getResultArray();
 
-        $receivable = ['amount' => 0.0, 'count' => 0];
-        $payable    = ['amount' => 0.0, 'count' => 0];
+        $byKey = [];
         foreach ($rows as $row) {
-            $bal = Gst::round2((float) $row['bal']);
-            if ($bal > 0) {
-                $receivable = ['amount' => $receivable['amount'] + $bal, 'count' => $receivable['count'] + 1];
-            } elseif ($bal < 0) {
-                $payable = ['amount' => $payable['amount'] - $bal, 'count' => $payable['count'] + 1];
-            }
+            $byKey[$row['k']][(int) $row['b']] = (float) $row['amt'];
         }
-        foreach ($unlinked as $row) {
-            $bal = Gst::round2((float) $row['bal']);
-            if ($bal > 0) {
-                $payable = ['amount' => $payable['amount'] + $bal, 'count' => $payable['count'] + 1];
+        $empty  = ['amount' => 0.0, 'count' => 0];
+        $result = [];
+        foreach ($dates as $index => $date) {
+            $receivable = $empty;
+            $payable    = $empty;
+            foreach ($byKey as $key => $buckets) {
+                $sum = 0.0;
+                foreach ($buckets as $b => $amount) {
+                    if ($b <= $index) {
+                        $sum += $amount;
+                    }
+                }
+                $bal = Gst::round2($sum);
+                if ($key[0] === 'c' && $bal > 0) {
+                    $receivable = ['amount' => $receivable['amount'] + $bal, 'count' => $receivable['count'] + 1];
+                } elseif ($bal < 0) {
+                    // A party in credit, or an unlinked vendor billed more than paid (overpaid ones don't count).
+                    $payable = ['amount' => $payable['amount'] - $bal, 'count' => $payable['count'] + 1];
+                }
             }
+            $receivable['amount'] = Gst::round2($receivable['amount']);
+            $payable['amount']    = Gst::round2($payable['amount']);
+            $result[$date]        = ['receivable' => $receivable, 'payable' => $payable];
         }
-        $receivable['amount'] = Gst::round2($receivable['amount']);
-        $payable['amount']    = Gst::round2($payable['amount']);
 
-        return ['receivable' => $receivable, 'payable' => $payable];
+        return $result;
     }
 
     /**
@@ -257,11 +294,16 @@ class Reports extends BaseController
         $received  = $byMonth($db->table('receipts')->where('company_id', $companyId), 'receipt_date', 'amount');
         $paid      = $byMonth($db->table('vendor_payments')->where('company_id', $companyId), 'payment_date', 'amount');
 
+        $ends = [];
+        for ($i = $months - 1; $i >= 0; $i--) {
+            $ends[$i] = min(self::monthEnd($ty, $tm - $i), $to);
+        }
+        $balancesAt = self::balancesAtDates($companyId, array_values($ends));
+
         $trend = [];
         for ($i = $months - 1; $i >= 0; $i--) {
-            $month   = substr(self::monthStart($ty, $tm - $i), 0, 7);
-            $end      = min(self::monthEnd($ty, $tm - $i), $to);
-            $balances = self::balancesAt($companyId, $end);
+            $month    = substr(self::monthStart($ty, $tm - $i), 0, 7);
+            $balances = $balancesAt[$ends[$i]];
             $trend[]  = [
                 'month'      => $month,
                 'sales'      => (float) ($sales[$month] ?? 0),

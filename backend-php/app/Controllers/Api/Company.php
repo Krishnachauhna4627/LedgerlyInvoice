@@ -4,6 +4,7 @@ namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
 use App\Exceptions\HttpError;
+use App\Libraries\LedgerService;
 use App\Models\BankAccountModel;
 use App\Models\CompanyModel;
 
@@ -48,7 +49,14 @@ class Company extends BaseController
     public function update()
     {
         $companyId = $this->companyId();
-        $b = $this->validated('seller', self::SELLER_CLEANERS, static function (array $data, array $errors) use ($companyId): array {
+        // Leaving out the cash opening balance or the bank list keeps them (it used to clear them, and delete accounts).
+        $current  = $this->current();
+        $cleaners = self::SELLER_CLEANERS;
+        $cleaners['cashOpeningBalance'][0] = 'default:' . json_encode($current['cashOpeningBalance']);
+        $cleaners['bankAccounts'][0]       = 'default:' . json_encode(array_map(static fn (array $a): array => [
+            'id' => $a['id'], 'bankName' => $a['bankName'], 'accountNo' => $a['accountNo'], 'ifsc' => $a['ifsc'], 'openingBalance' => $a['openingBalance'],
+        ], $current['bankAccounts']));
+        $b = $this->validated('seller', $cleaners, static function (array $data, array $errors) use ($companyId): array {
             // Same rule as a party's: intra / inter-state GST is decided by the state, so the GSTIN must belong to it.
             $gstin = $data['gstin'] ?? null;
             $state = $data['stateCode'] ?? null;
@@ -81,6 +89,11 @@ class Company extends BaseController
         $primary = ['bank_name' => $accounts[0]['bank_name'] ?? null, 'account_no' => $accounts[0]['account_no'] ?? null, 'ifsc' => $accounts[0]['ifsc'] ?? null];
 
         $db = db_connect();
+        $db->transException(true)->transStart();
+        LedgerService::lockCompany($this->companyId());
+        // Pin entries saved without an account to the primary one first, so the check below sees them: removing that
+        // account would otherwise move them into another account's book.
+        model(BankAccountModel::class)->pinUnassignedEntries($this->companyId());
         // A removed account's entries would move into another account's book (or lose a side of a transfer), so an
         // account that has any can't be removed.
         $existing = array_map('intval', array_column(
@@ -89,13 +102,13 @@ class Company extends BaseController
         ));
         $removed = array_values(array_diff($existing, array_filter(array_column($accounts, 'id'))));
         if ($removed !== [] && self::hasBankEntries($removed)) {
+            $db->transRollback();
+            $db->resetTransStatus();
+
             throw new HttpError(400, 'Please fix the highlighted fields.', [
                 'bankAccounts' => "A bank account with receipts, payments, bank sales / purchases or transfers can't be removed. Move or delete those entries first.",
             ]);
         }
-
-        $db->transException(true)->transStart();
-        model(BankAccountModel::class)->pinUnassignedEntries($this->companyId());
         $this->companies->update($this->companyId(), [
             'name'       => $b['name'],
             'address'    => $b['address'],
@@ -107,6 +120,8 @@ class Company extends BaseController
             'cash_opening_balance' => (float) ($b['cashOpeningBalance'] ?? 0),
         ] + $primary);
         model(BankAccountModel::class)->syncForCompany($this->companyId(), $accounts);
+        // The first account added takes the bank entries made while there was none.
+        model(BankAccountModel::class)->pinUnassignedEntries($this->companyId());
         $db->transComplete();
 
         return $this->json($this->current());

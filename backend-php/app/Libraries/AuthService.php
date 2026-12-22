@@ -52,8 +52,9 @@ class AuthService
     public function signup(array $data): array
     {
         // Sign-ups run one at a time: two at once with the same phone number (which has no unique key) would both
-        // pass the check below.
-        return self::withLock('signup', fn () => $this->signupNow($data));
+        // pass the check below. This address's code lock comes first: waiting on it (a code being sent) must not
+        // hold the sign-up lock, which would hold up everyone's sign-up.
+        return self::withLock('signup-code:' . $data['email'], fn () => self::withLock('signup', fn () => $this->signupNow($data)));
     }
 
     /**
@@ -65,7 +66,7 @@ class AuthService
     {
         $this->assertSignupFree($data);
         // The emailed code proves the address is theirs (SignupCodes); it is used up here.
-        (new SignupCodes())->consume($data['email'], $data['code']);
+        (new SignupCodes())->consumeLocked($data['email'], $data['code']);
         $passwordHash = self::hash($data['password']);
         $db           = db_connect();
 
@@ -93,6 +94,24 @@ class AuthService
      *
      * @param array<string, string> $data
      */
+    /**
+     * Emails a code to the address an older account (made before emails were asked for) wants to add.
+     */
+    public function sendEmailCode(int $userId, string $email, bool $impersonated): void
+    {
+        $current = $this->users->select('email')->find($userId);
+        if (trim((string) ($current['email'] ?? '')) !== '') {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['email' => "Email can't be changed."]);
+        }
+        if ($impersonated) {
+            throw new HttpError(403, "You can't add an email while logged in as this user.");
+        }
+        if ($this->users->where('email', $email)->countAllResults() > 0) {
+            throw new HttpError(409, 'An account with that email already exists.', ['email' => 'An account with that email already exists.']);
+        }
+        (new SignupCodes())->send($email, 'email');
+    }
+
     public function sendSignupCode(array $data): void
     {
         $this->assertSignupFree($data);
@@ -169,12 +188,28 @@ class AuthService
         if ($current && ! $hasEmail && $impersonated) {
             throw new HttpError(403, "You can't add an email while logged in as this user.");
         }
+        // Adding one: the code emailed to it (sendEmailCode) proves it is theirs; otherwise anyone could take an
+        // address and block its real owner's sign-up.
+        $codeToUse = null;
+        if ($current && ! $hasEmail) {
+            $codeToUse = (string) ($data['emailCode'] ?? '');
+            if ($codeToUse === '') {
+                throw new HttpError(400, 'Please fix the highlighted fields.', ['emailCode' => 'Send a code to this email, then enter it here.']);
+            }
+        }
         if ($current && $current['username'] !== $data['username']) {
             self::assertUsernameAllowed($data['username']);
         }
         // Only a changed number is checked, so accounts that already share one can still edit their other details.
         if ($current && self::phoneKey((string) $current['phone']) !== self::phoneKey($data['phone'])) {
             $this->assertPhoneFree($data['phone'], $id);
+        }
+        if ($codeToUse !== null) {
+            try {
+                (new SignupCodes())->consume($data['email'], $codeToUse);
+            } catch (HttpError $e) {
+                throw new HttpError($e->status, $e->getMessage(), isset($e->errors['code']) ? ['emailCode' => $e->errors['code']] : $e->errors);
+            }
         }
         try {
             $this->users->update($id, [
@@ -239,6 +274,22 @@ class AuthService
         $link = self::appUrl() . 'reset-password?token=' . $token;
         // Always to the address stored on the account, never the one typed: the database compares emails ignoring
         // accents and case, so a look-alike address (on someone else's domain) can find this account.
+        try {
+            $this->mailResetLink($user, $link);
+        } catch (\Throwable $e) {
+            // Not sent: asking again straight away is allowed (the link that wasn't sent is dropped too).
+            cache()->delete($cacheKey);
+            $resets->where('user_id', (int) $user['id'])->delete();
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     */
+    private function mailResetLink(array $user, string $link): void
+    {
         Mailer::send((string) $user['email'], 'Reset your Gogna password', implode("\n", [
             "Hi {$user['name']},",
             '',
@@ -329,7 +380,9 @@ class AuthService
         $users = db_connect()->table('users');
         $row   = $users->select('token_version, session_id')->where('id', (int) $user['id'])->get()->getRowArray();
         $sid   = $row['session_id'] ?? null;
-        if ($newDevice || $sid === null) {
+        // "Log in as" on an account with no session id yet (no login since one-device-at-a-time) doesn't give it
+        // one: that would end the user's own older token.
+        if ($newDevice || ($sid === null && $impersonatorId === null)) {
             $sid = bin2hex(random_bytes(16));
             $users->where('id', (int) $user['id'])->update(['session_id' => $sid]);
         }
@@ -344,6 +397,10 @@ class AuthService
         ];
         if ($impersonatorId !== null) {
             $claims['imp'] = $impersonatorId;
+            // Its own id, so logging out of it ends just this token (Auth::logout), and the admin's own session:
+            // when the admin logs out (or logs in elsewhere), the "Log in as" tokens they made end too (AuthFilter).
+            $claims['jti']  = bin2hex(random_bytes(16));
+            $claims['asid'] = $users->select('session_id')->where('id', $impersonatorId)->get()->getRow()?->session_id;
         }
         $token = JWT::encode($claims, $jwt->secret, 'HS256');
 
@@ -389,10 +446,21 @@ class AuthService
 
     private static function assertUsernameAllowed(string $username): void
     {
-        $letters  = preg_replace('/[^a-z]/', '', $username);
-        $reserved = in_array($username, self::RESERVED_USERNAMES, true) || in_array($letters, self::RESERVED_USERNAMES, true);
-        foreach (self::RESERVED_USERNAME_WORDS as $word) {
-            $reserved = $reserved || str_contains($letters, $word);
+        // Also as read with numbers for look-alike letters ("adm1n", "g0gna", "supp0rt") and l / i swapped ("admln").
+        $lower    = strtolower($username);
+        $mapped   = strtr($lower, ['0' => 'o', '1' => 'i', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '8' => 'b', '@' => 'a', '$' => 's']);
+        $variants = array_unique([
+            preg_replace('/[^a-z]/', '', $lower),
+            preg_replace('/[^a-z]/', '', $mapped),
+            preg_replace('/[^a-z]/', '', strtr($mapped, ['l' => 'i'])),
+            preg_replace('/[^a-z]/', '', strtr($mapped, ['i' => 'l'])),
+        ]);
+        $reserved = in_array($lower, self::RESERVED_USERNAMES, true);
+        foreach ($variants as $letters) {
+            $reserved = $reserved || in_array($letters, self::RESERVED_USERNAMES, true);
+            foreach (self::RESERVED_USERNAME_WORDS as $word) {
+                $reserved = $reserved || str_contains($letters, $word);
+            }
         }
         if ($reserved) {
             throw new HttpError(409, 'That username is already taken.', ['username' => 'That username is already taken.']);
@@ -436,9 +504,25 @@ class AuthService
     /**
      * Logs the account out on the server: a new session id makes every token issued so far stop working.
      */
+    // Session id after a logout: AuthFilter tells "you logged out" apart from "logged in on another device".
+    public const LOGGED_OUT_PREFIX = 'out-';
+
     public function endSession(int $userId): void
     {
-        db_connect()->table('users')->where('id', $userId)->update(['session_id' => bin2hex(random_bytes(16))]);
+        db_connect()->table('users')->where('id', $userId)->update(['session_id' => self::LOGGED_OUT_PREFIX . bin2hex(random_bytes(14))]);
+    }
+
+    /**
+     * Ends one "Log in as" token (its "jti") before it expires, leaving the user's own session alone.
+     */
+    public static function endImpersonation(string $tokenId): void
+    {
+        cache()->save('imp_ended_' . $tokenId, 1, self::IMPERSONATION_SECONDS + 60);
+    }
+
+    public static function impersonationEnded(string $tokenId): bool
+    {
+        return (bool) cache()->get('imp_ended_' . $tokenId);
     }
 
     /**
@@ -484,8 +568,9 @@ class AuthService
     private function assertPhoneFree(string $phone, ?int $exceptUserId = null): void
     {
         $key = self::phoneKey($phone);
+        // e.g. 0000000000: no real number, and it would skip this check.
         if (strlen($key) < 10) {
-            return;
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['phone' => 'Enter a valid phone number (10–15 digits).']);
         }
         // Narrow down with SQL (same last 10 digits), then compare the normalised numbers.
         $query = $this->users->select('id, phone')->like('phone', substr($key, -10), 'before');
@@ -508,9 +593,16 @@ class AuthService
     {
         // Leading zeros (0, 00 for international) and then a 91 country code are dropped, so 0091…, 091…,
         // +091… and 0… all match the same 10-digit number.
+        // A 0 after the 91 (+91 09876543210) is dropped too.
         $digits = ltrim(preg_replace('/\D/', '', $phone), '0');
+        if (strlen($digits) > 10 && str_starts_with($digits, '91')) {
+            $national = ltrim(substr($digits, 2), '0');
+            if (strlen($national) === 10) {
+                return $national;
+            }
+        }
 
-        return strlen($digits) === 12 && str_starts_with($digits, '91') ? substr($digits, 2) : $digits;
+        return $digits;
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Libraries\LedgerService;
 use App\Libraries\PaidOnSave;
 use App\Exceptions\HttpError;
 use App\Models\PurchaseModel;
@@ -93,6 +94,7 @@ class Purchases extends BaseController
         $db = db_connect();
         try {
             $db->transException(true)->transStart();
+            LedgerService::lockCompany($this->companyId());
             $id = $this->purchases->savePurchase($this->companyId(), $id, $body);
             (new PaidOnSave())->syncPurchasePayment($this->companyId(), $id);
             $db->transComplete();

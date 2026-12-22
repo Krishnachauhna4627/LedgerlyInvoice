@@ -175,6 +175,9 @@ class PlanPaymentService
 
             return 'invalid';
         }
+        if (! isset($post['txnid'], $post['amount']) || $post['txnid'] === '') {
+            return 'invalid';
+        }
         $payments = model(SubscriptionPaymentModel::class);
         $payment  = $payments->where('gateway', PayuGateway::NAME)->where('gateway_order_id', (string) $post['txnid'])->first();
         if (! $payment || self::money((float) $payment['amount']) !== self::money((float) $post['amount'])) {
@@ -218,6 +221,8 @@ class PlanPaymentService
     {
         $db = db_connect();
         $db->transException(true)->transStart();
+        // Company lock first (see SubscriptionService::startPaidPeriod), before any row of it is touched.
+        $db->query('SELECT id FROM companies WHERE id = ? FOR UPDATE', [(int) $payment['company_id']]);
         $db->table('subscription_payments')
             ->where('id', (int) $payment['id'])
             ->whereIn('status', [SubscriptionPaymentModel::CREATED, SubscriptionPaymentModel::FAILED])

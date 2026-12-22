@@ -79,7 +79,16 @@ final class AccountGuardsApiTest extends LedgerlyDatabaseTestCase
         // Accounts made before emails were asked for have none.
         $this->testDb->table('users')->where('username', 'test_owner')->update(['email' => null]);
 
-        $this->api('put', 'api/auth/me', $this->profile(['email' => 'First@Example.com']))->assertStatus(200);
+        // Only with the code emailed to it (it proves the address is theirs).
+        $this->assertApiError(400, self::INVALID, fn () => $this->api('put', 'api/auth/me', $this->profile(['email' => 'First@Example.com'])),
+            ['emailCode' => 'Send a code to this email, then enter it here.']);
+        $this->api('post', 'api/auth/me/email-code', ['email' => 'First@Example.com'])->assertStatus(200);
+        $this->assertSame('first@example.com', end(Mailer::$outbox)['to']);
+        preg_match('/^\s+(\d{6})$/m', end(Mailer::$outbox)['text'], $m);
+        $this->assertApiError(400, self::INVALID, fn () => $this->api('put', 'api/auth/me', $this->profile(['email' => 'First@Example.com', 'emailCode' => $m[1] === '000000' ? '111111' : '000000'])),
+            ['emailCode' => 'Wrong code. 4 tries left.']);
+
+        $this->api('put', 'api/auth/me', $this->profile(['email' => 'First@Example.com', 'emailCode' => $m[1]]))->assertStatus(200);
         $this->assertSame('first@example.com', $this->testDb->table('users')->where('username', 'test_owner')->get()->getRow()->email);
 
         $this->assertApiError(400, self::INVALID, fn () => $this->api('put', 'api/auth/me', $this->profile(['email' => 'second@example.com'])),
@@ -92,7 +101,7 @@ final class AccountGuardsApiTest extends LedgerlyDatabaseTestCase
         $this->testDb->table('users')->where('username', 'test_owner')->update(['email' => null]);
 
         $this->assertApiError(409, 'An account with that email already exists.',
-            fn () => $this->api('put', 'api/auth/me', $this->profile(['email' => 'Other@example.com'])));
+            fn () => $this->api('post', 'api/auth/me/email-code', ['email' => 'Other@example.com']));
     }
 
     public function testAnEmailWithAnAccountCannotSignUpAgainInAnyCase(): void

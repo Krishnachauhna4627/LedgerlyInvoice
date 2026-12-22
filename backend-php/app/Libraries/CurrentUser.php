@@ -13,4 +13,6 @@ class CurrentUser
     public bool $isAdmin = false;
     // The admin using "Log in as" for this session (null for the user's own login).
     public ?int $impersonatorId = null;
+    // That "Log in as" token's own id ("jti"), so logging out of it ends just that token.
+    public ?string $impersonationTokenId = null;
 }

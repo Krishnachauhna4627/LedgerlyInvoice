@@ -93,7 +93,7 @@ class PurchaseModel extends Model
         $isInterState = ! empty($company['state_code']) && $vendor['state_code'] !== $company['state_code'];
 
         // No GST unless our business has a GSTIN (Gst::applies()).
-        $lines = Gst::calculateLines(model(ItemModel::class)->withItemUnits($companyId, $body['lines']), $isInterState, false, Gst::applies($company['gstin'] ?? null));
+        $lines = Gst::calculateLines(model(ItemModel::class)->withItemUnits($companyId, $body['lines'], $id === null ? null : ['purchase_items', 'purchase_id', $id]), $isInterState, false, Gst::applies($company['gstin'] ?? null));
         $sum   = static fn (string $key): float => Gst::round2(array_reduce($lines, static fn (float $t, array $l): float => $t + $l[$key], 0.0));
         $row   = [
             'purchase_number'   => $body['purchaseNumber'],

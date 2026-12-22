@@ -109,6 +109,9 @@ class Validation extends BaseConfig
      */
     public array $profile = self::PROFILE;
 
+    // POST api/auth/me/email-code: the address to verify.
+    public array $emailCode = ['email' => self::EMAIL];
+
     /**
      * @var array<string, array<string, mixed>>
      */
@@ -286,6 +289,11 @@ class Validation extends BaseConfig
             'rules'  => ['string', 'regex_match[/^\d{6}$/]'],
             'errors' => ['string' => 'Enter the 6-digit code we emailed you.', 'regex_match' => 'Enter the 6-digit code we emailed you.'],
         ];
+        // Adding an email to an older account: the code emailed to it (AuthService::updateProfile checks it's there).
+        $this->profile['emailCode'] = [
+            'rules'  => ['permit_empty', 'string', 'regex_match[/^\d{6}$/]'],
+            'errors' => ['string' => 'Enter the 6-digit code we emailed you.', 'regex_match' => 'Enter the 6-digit code we emailed you.'],
+        ];
 
         $this->seller = [
             'name'      => self::requiredText('Business name', 150),
@@ -371,7 +379,7 @@ class Validation extends BaseConfig
                 'errors' => ['js_number' => 'Choose one of your bank accounts.', 'js_integer' => 'Choose one of your bank accounts.', 'greater_than' => 'Choose one of your bank accounts.'],
             ],
             'amount' => [
-                'rules'  => ['js_number', 'greater_than[0]', 'less_than_equal_to[9999999999]', 'max_decimals[2]'],
+                'rules'  => ['js_number', 'greater_than[0]', 'less_than_equal_to[999999999999.99]', 'max_decimals[2]'],
                 'errors' => [
                     'js_number'          => 'Amount must be a number.',
                     'greater_than'       => 'Amount must be more than 0.',

@@ -54,7 +54,7 @@ export class CashTransferForm implements OnInit {
     kind: ['deposit' as CashTransferKind, Validators.required],
     fromBankAccountId: [null as number | null],
     toBankAccountId: [null as number | null],
-    amount: [null as number | null, [Validators.required, Validators.min(0.01), Validators.max(9_999_999_999)]],
+    amount: [null as number | null, [Validators.required, Validators.min(0.01), Validators.max(999_999_999_999.99)]],
     reference: ['', Validators.maxLength(100)],
   });
   private readonly kind = toSignal(this.form.controls.kind.valueChanges, { initialValue: this.form.controls.kind.value });

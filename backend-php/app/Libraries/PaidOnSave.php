@@ -52,7 +52,7 @@ class PaidOnSave
         if ($receipt) {
             $this->db->table('receipts')->where('id', $receipt['id'])->update($row);
         } else {
-            $this->lockCompany($companyId);
+            LedgerService::lockCompany($companyId);
             $this->db->table('receipts')->insert([
                 ...$row,
                 'company_id'     => $companyId,
@@ -91,7 +91,7 @@ class PaidOnSave
         if ($payment) {
             $this->db->table('vendor_payments')->where('id', $payment['id'])->update($row);
         } else {
-            $this->lockCompany($companyId);
+            LedgerService::lockCompany($companyId);
             $this->db->table('vendor_payments')->insert([
                 ...$row,
                 'company_id'     => $companyId,
@@ -99,16 +99,6 @@ class PaidOnSave
                 'payment_number' => model(VendorPaymentModel::class)->nextPaymentNumber($companyId),
             ]);
         }
-    }
-
-    /**
-     * Two sales (or purchases) of one company saved at the same moment would pick the same next number for their
-     * automatic receipt (payment). Locking the company row until the transaction ends makes the second wait.
-     * Callers run inside a transaction.
-     */
-    private function lockCompany(int $companyId): void
-    {
-        $this->db->query('SELECT id FROM companies WHERE id = ? FOR UPDATE', [$companyId]);
     }
 
     // "Inv 42" / "Bill A-17", cut to the narration column's 100 characters.

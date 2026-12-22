@@ -178,16 +178,23 @@ class InvoiceService
 
         try {
             $this->db->transException(true)->transStart();
+            LedgerService::lockCompany($companyId);
             $this->db->table('invoices')->insert([...$invoice, 'paid_at' => $input['status'] === 'paid' ? new RawSql('CURRENT_TIMESTAMP') : null]);
             $id = (int) $this->db->insertID();
             $this->insertLines($id, $lineRows);
             (new PaidOnSave())->syncInvoiceReceipt($companyId, $id);
+            // Receipts decide paid / unpaid (oldest invoices first).
+            (new LedgerService())->settleInvoices((int) $invoice['client_id']);
+            $this->refuseUnbackedPaid($id, $input['status']);
             $this->db->transComplete();
         } catch (DatabaseException $e) {
             throw self::duplicateNumberError($e);
+        } catch (HttpError $e) {
+            $this->db->transRollback();
+            $this->db->resetTransStatus();
+
+            throw $e;
         }
-        // Receipts decide paid / unpaid (oldest invoices first), whatever status was sent.
-        (new LedgerService())->settleInvoices((int) $invoice['client_id']);
 
         return $this->getInvoice($companyId, $id);
     }
@@ -200,23 +207,30 @@ class InvoiceService
     public function updateInvoice(int $companyId, int $id, array $input): array
     {
         $existing             = $this->findInvoiceRow($companyId, $id);
-        [$invoice, $lineRows] = $this->buildInvoice($companyId, $input);
+        [$invoice, $lineRows] = $this->buildInvoice($companyId, $input, $id);
         $paidAt               = $input['status'] !== 'paid' ? null : ($existing['paid_at'] ?? new RawSql('CURRENT_TIMESTAMP'));
 
         try {
             $this->db->transException(true)->transStart();
+            LedgerService::lockCompany($companyId);
             $this->db->table('invoices')->where('id', $id)->update([...$invoice, 'paid_at' => $paidAt]);
             $this->db->table('invoice_items')->where('invoice_id', $id)->delete();
             $this->insertLines($id, $lineRows);
             (new PaidOnSave())->syncInvoiceReceipt($companyId, $id);
+            $ledger = new LedgerService();
+            $ledger->settleInvoices((int) $invoice['client_id']);
+            if ((int) $existing['client_id'] !== (int) $invoice['client_id']) {
+                $ledger->settleInvoices($existing['client_id'] === null ? null : (int) $existing['client_id']);
+            }
+            $this->refuseUnbackedPaid($id, $input['status']);
             $this->db->transComplete();
         } catch (DatabaseException $e) {
             throw self::duplicateNumberError($e);
-        }
-        $ledger = new LedgerService();
-        $ledger->settleInvoices((int) $invoice['client_id']);
-        if ((int) $existing['client_id'] !== (int) $invoice['client_id']) {
-            $ledger->settleInvoices($existing['client_id'] === null ? null : (int) $existing['client_id']);
+        } catch (HttpError $e) {
+            $this->db->transRollback();
+            $this->db->resetTransStatus();
+
+            throw $e;
         }
 
         return $this->getInvoice($companyId, $id);
@@ -234,9 +248,15 @@ class InvoiceService
     {
         $existing = $this->findInvoiceRow($companyId, $id);
         $clientId = $existing['client_id'] === null ? null : (int) $existing['client_id'];
+        // A bank sale drafted before the company had bank accounts gets its receipt now: it must say which account.
+        if ($status !== 'draft' && $existing['payment_mode'] === 'bank' && $existing['payment_bank_account_id'] === null
+            && $this->db->table('company_bank_accounts')->where('company_id', $companyId)->countAllResults() > 0) {
+            throw new HttpError(409, 'Choose the bank account for this bank sale first: edit the invoice and pick one.');
+        }
 
         try {
             $this->db->transException(true)->transStart();
+            LedgerService::lockCompany($companyId);
             $this->db->table('invoices')->where('id', $id)->update([
                 'status'  => $status,
                 'paid_at' => $status === 'paid' ? ($existing['paid_at'] ?? new RawSql('CURRENT_TIMESTAMP')) : null,
@@ -256,6 +276,8 @@ class InvoiceService
 
             throw match (true) {
                 $status === 'paid' => new HttpError(409, 'No receipt covers this invoice yet. Record a receipt to mark it paid.'),
+                // Nothing to pay: always paid (LedgerService::settleInvoices).
+                (float) $existing['grand_total'] <= 0 => new HttpError(409, 'This invoice totals ₹0, so it is always paid.'),
                 // Its receipt was made by the sale itself and can't be deleted on its own.
                 in_array($existing['payment_mode'], ['cash', 'bank'], true)
                     => new HttpError(409, 'This is a cash / bank sale, so it stays paid. Edit the invoice and set its payment to Credit to mark it unpaid.'),
@@ -270,8 +292,25 @@ class InvoiceService
     public function deleteInvoice(int $companyId, int $id): void
     {
         $existing = $this->findInvoiceRow($companyId, $id);
+        $this->db->transException(true)->transStart();
+        LedgerService::lockCompany($companyId);
         $this->db->table('invoices')->where('id', $id)->delete();
         (new LedgerService())->settleInvoices($existing['client_id'] === null ? null : (int) $existing['client_id']);
+        $this->db->transComplete();
+    }
+
+    /**
+     * Paid / unpaid follows the receipts. "paid" sent with an invoice that no receipt covers is refused, the same as
+     * PATCH …/status does, instead of being quietly saved as unpaid.
+     */
+    private function refuseUnbackedPaid(int $id, string $status): void
+    {
+        if ($status !== 'paid') {
+            return;
+        }
+        if ($this->db->table('invoices')->select('status')->where('id', $id)->get()->getRow()->status !== 'paid') {
+            throw new HttpError(409, 'No receipt covers this invoice yet. Save it as unpaid, then record a receipt to mark it paid.');
+        }
     }
 
     /**
@@ -294,7 +333,7 @@ class InvoiceService
      *
      * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>}
      */
-    private function buildInvoice(int $companyId, array $input): array
+    private function buildInvoice(int $companyId, array $input, ?int $invoiceId = null): array
     {
         $seller = model(CompanyModel::class)->getRow($companyId);
         if (! $seller['state_code']) {
@@ -317,7 +356,7 @@ class InvoiceService
         $placeOfSupplyCode = $client['state_code'];
         // No GST unless our business has a GSTIN (Gst::applies()).
         $calc              = Gst::calculateInvoice(
-            model(ItemModel::class)->withItemUnits($companyId, $input['lines']),
+            model(ItemModel::class)->withItemUnits($companyId, $input['lines'], $invoiceId === null ? null : ['invoice_items', 'invoice_id', $invoiceId]),
             $seller['state_code'],
             $placeOfSupplyCode,
             (bool) $input['reverseCharge'],

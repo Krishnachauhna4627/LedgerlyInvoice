@@ -21,6 +21,7 @@ import { ReceiptForm } from '../../shared/components/receipt-form/receipt-form';
 import { ShowMore } from '../../shared/components/show-more/show-more';
 import { ReceiptView } from './components/receipt-view/receipt-view';
 import { InrPipe } from '../../shared/pipes/inr.pipe';
+import { parseRouteId } from '../../core/ui/route-id';
 
 export const MODE_LABEL: Record<ReceiptMode, string> = { cash: 'Cash', bank: 'Bank' };
 
@@ -36,9 +37,9 @@ export class Receipts {
   private readonly toast = inject(ToastService);
   // ?open=<receipt id>&client=<id>&date=<YYYY-MM-DD> (from a customer ledger): show that receipt (read-only) straight away.
   private readonly urlParams = inject(ActivatedRoute).snapshot.queryParamMap;
-  private openId: number | null = Number(this.urlParams.get('open')) || null;
+  private openId: number | null = parseRouteId(this.urlParams.get('open'));
   // Customer whose ledger we came from (?open + ?client), for the "Back to ledger" buttons; null otherwise.
-  protected readonly ledgerClientId = this.openId ? Number(this.urlParams.get('client')) || null : null;
+  protected readonly ledgerClientId = this.openId ? parseRouteId(this.urlParams.get('client')) : null;
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   // Whether there is an in-app page to go back to (false when this URL was opened directly).
@@ -94,7 +95,7 @@ export class Receipts {
       .get()
       .subscribe({ next: (company) => this.company.set(company) });
     // Opening one receipt: list that customer's receipts for the financial year it falls in, so it is in the list.
-    const client = Number(this.urlParams.get('client'));
+    const client = parseRouteId(this.urlParams.get('client'));
     const date = this.urlParams.get('date');
     if (this.openId && client) this.clientId.set(client);
     if (this.openId && date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {

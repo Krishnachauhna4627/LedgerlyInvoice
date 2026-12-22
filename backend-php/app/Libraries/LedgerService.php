@@ -65,6 +65,32 @@ class LedgerService
         if (! $clientId) {
             return;
         }
+        $companyId = $this->db->table('clients')->select('company_id')->where('id', $clientId)->get()->getRow()?->company_id;
+        if ($companyId === null) {
+            return;
+        }
+        // Read and write under the company lock, so two saves for the party can't each settle from an old picture
+        // and overwrite the other's result. Inside a caller's transaction (which locked first) this changes nothing.
+        $this->db->transException(true)->transStart();
+        self::lockCompany((int) $companyId);
+        $this->settleNow($clientId);
+        $this->db->transComplete();
+    }
+
+    /**
+     * Every save that touches a company's money (sales, purchases, receipts, a party's opening balance) takes this
+     * lock FIRST in its transaction, before inserting or updating anything. Saves of one company then run one after
+     * the other: they can't pick the same automatic receipt number, settle from stale data, or deadlock (a row
+     * inserted first holds a shared lock on the company through its foreign key; asking for this lock after that,
+     * two saves would each wait for the other).
+     */
+    public static function lockCompany(int $companyId): void
+    {
+        db_connect()->query('SELECT id FROM companies WHERE id = ? FOR UPDATE', [$companyId]);
+    }
+
+    private function settleNow(int $clientId): void
+    {
         $client = $this->db->table('clients')->select('opening_balance')->where('id', $clientId)->get()->getRowArray();
         if (! $client) {
             return;

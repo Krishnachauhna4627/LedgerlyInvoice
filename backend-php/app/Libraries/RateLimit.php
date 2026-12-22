@@ -22,13 +22,22 @@ class RateLimit
      */
     public static function perIp(string $action, string $ip, int $max, int $seconds): void
     {
+        self::perKey("{$action}_ip", $ip, $max, $seconds, 'Too many attempts. Please try again in %s.');
+    }
+
+    /**
+     * Allows $max requests per $seconds for $action on one $key (e.g. an email address, whoever asks); answers 429
+     * with $message (%s: how long to wait) once that is used up.
+     */
+    public static function perKey(string $action, string $key, int $max, int $seconds, string $message): void
+    {
         $throttler = service('throttler');
-        if ($throttler->check(self::key("{$action}_ip", $ip), $max, $seconds)) {
+        if ($throttler->check(self::key($action, $key), $max, $seconds)) {
             return;
         }
 
         $wait = max(1, (int) ceil($throttler->getTokenTime() / MINUTE));
-        throw new HttpError(429, 'Too many attempts. Please try again in ' . self::minutes($wait) . '.');
+        throw new HttpError(429, sprintf($message, self::minutes($wait)));
     }
 
     /**

@@ -88,7 +88,12 @@ describe('line discount', () => {
 });
 
 describe('rounding and the CGST / SGST split (same as the server)', () => {
-  it('rounds an exact half paisa up, also on large amounts', () => {
+  it('works out line amounts exactly, also above ₹100 crore', () => {
+    expect(calculateLine({ quantity: 78452.5, unitPrice: 457554.47, gstRate: 0 }, false).taxableAmount).toBe(35896292057.68);
+    expect(calculateLine({ quantity: 50, unitPrice: 79095.29, gstRate: 1 }, true).totalTax).toBe(39547.65);
+  });
+
+  it('rounds an exact half paisa up', () => {
     expect(round2(50 * 79095.29 * 0.01)).toBe(39547.65);
     expect(round2(91.55 * 32887.7)).toBe(3010868.94);
     expect(round2(1.005)).toBe(1.01);

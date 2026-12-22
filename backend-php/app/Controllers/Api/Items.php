@@ -52,8 +52,17 @@ class Items extends BaseController
 
     public function update(string $id)
     {
-        $row = $this->items->findOwned($this->companyId(), $this->id($id));
-        $this->items->update($row['id'], ItemModel::toRow($this->validated('item', self::CLEANERS)));
+        $row      = $this->items->findOwned($this->companyId(), $this->id($id));
+        $cleaners = self::CLEANERS;
+        // Leaving out the opening stock keeps it (it used to reset it to 0).
+        $cleaners['openingStock'][1] = 'default:' . json_encode((float) $row['opening_stock']);
+        $data = ItemModel::toRow($this->validated('item', $cleaners));
+        // Stock is kept in one unit and never converted: once sold or bought, the unit stays.
+        $inUse = $this->items->unitInUse((int) $row['id']);
+        if ($inUse !== null && $data['unit'] !== $inUse) {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['unit' => "This product is sold / bought in {$inUse}, so its unit stays {$inUse}."]);
+        }
+        $this->items->update($row['id'], $data);
 
         return $this->json(ItemModel::toDto($this->items->findOwned($this->companyId(), (int) $row['id'])));
     }

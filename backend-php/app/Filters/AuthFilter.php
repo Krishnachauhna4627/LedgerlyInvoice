@@ -3,6 +3,7 @@
 namespace App\Filters;
 
 use App\Exceptions\HttpError;
+use App\Libraries\AuthService;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -44,13 +45,19 @@ class AuthFilter implements FilterInterface
         // One device at a time: a newer login (another device or browser) replaced this session.
         // NULL: no login since this check was added, so older tokens keep working until the next login.
         if ($user->session_id !== null && ($payload->sid ?? null) !== $user->session_id) {
-            throw new HttpError(401, 'You were logged out because your account was logged in on another device.');
+            throw new HttpError(401, str_starts_with($user->session_id, AuthService::LOGGED_OUT_PREFIX)
+                ? 'You logged out. Please log in again.'
+                : 'You were logged out because your account was logged in on another device.');
         }
 
-        // A "Log in as" session ends as soon as the admin who started it is no longer an admin (or is gone).
+        // A "Log in as" session ends as soon as the admin who started it is no longer an admin (or is gone), logs
+        // out or logs in elsewhere ("asid": the admin's session when it was made), or it was logged out of.
         if (isset($payload->imp)) {
-            $admin = db_connect()->table('users')->select('is_admin')->where('id', (int) $payload->imp)->get()->getRow();
-            if (! $admin || ! (bool) $admin->is_admin) {
+            $admin = db_connect()->table('users')->select('is_admin, session_id')->where('id', (int) $payload->imp)->get()->getRow();
+            $ended = ! $admin || ! (bool) $admin->is_admin
+                || (property_exists($payload, 'asid') && $payload->asid !== $admin->session_id)
+                || (isset($payload->jti) && AuthService::impersonationEnded((string) $payload->jti));
+            if ($ended) {
                 throw new HttpError(401, 'Please log in.');
             }
         }
@@ -61,6 +68,7 @@ class AuthFilter implements FilterInterface
         $current->isAdmin   = (bool) $user->is_admin;
         // A "Log in as" token (AuthService::sessionFor) names the admin using it.
         $current->impersonatorId = isset($payload->imp) ? (int) $payload->imp : null;
+        $current->impersonationTokenId = isset($payload->imp, $payload->jti) ? (string) $payload->jti : null;
     }
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)

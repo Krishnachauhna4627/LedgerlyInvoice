@@ -68,7 +68,7 @@ export class PaymentForm implements OnInit {
     paymentDate: [todayIso(), Validators.required],
     mode: ['bank' as ReceiptMode, Validators.required],
     bankAccountId: [null as number | null],
-    amount: [null as number | null, [Validators.required, Validators.min(0.01), Validators.max(9_999_999_999)]],
+    amount: [null as number | null, [Validators.required, Validators.min(0.01), Validators.max(999_999_999_999.99)]],
     reference: ['', Validators.maxLength(100)],
   });
   protected readonly isBank = signal(true);
@@ -115,7 +115,8 @@ export class PaymentForm implements OnInit {
         clientId: p.clientId,
         paymentDate: p.paymentDate,
         mode: p.mode,
-        bankAccountId: p.bankAccountId,
+        // The company may have arrived first: then its primary account is the default here too.
+        bankAccountId: p.bankAccountId ?? this.bankAccounts()[0]?.id ?? null,
         amount: p.amount,
         reference: p.reference ?? '',
       });

@@ -7,6 +7,9 @@ import { setExportCheck } from '../ui/export-gate';
 import { ToastService } from '../ui/toast.service';
 import { PlanCheckout, SubscriptionOverview } from './models';
 
+// How old the loaded plan may get before an export refreshes it.
+const PLAN_REFRESH_MS = 10 * 60 * 1000;
+
 // The logged-in company's plan (/api/subscription). Loaded once per session; the plans guard and the
 // app shell read `overview()`.
 @Injectable({ providedIn: 'root' })
@@ -19,6 +22,14 @@ export class SubscriptionService {
   constructor() {
     // Every CSV download, PDF and print asks this first (core/ui/export-gate.ts).
     setExportCheck(() => {
+      // Not loaded (or loading failed): don't guess. Load it and ask to try again.
+      if (!this.overview() || this.loadedFor !== this.auth.getToken()) {
+        this.load(true).subscribe({ error: () => undefined });
+        this.toast.error('Checking your plan… please try again in a moment.');
+        return false;
+      }
+      // Loaded a while ago: refresh in the background, so a free month that ended since is noticed.
+      if (Date.now() - this.loadedAt > PLAN_REFRESH_MS) this.load(true).subscribe({ error: () => undefined });
       if (this.canExport()) return true;
       this.toast.error('Downloads, PDFs and printing are available on paid plans.');
       void this.router.navigateByUrl('/plans');
@@ -40,6 +51,7 @@ export class SubscriptionService {
   });
   // Keyed by token so logging out or "log in as" another user never reuses the previous company's plan.
   private loadedFor: string | null = null;
+  private loadedAt = 0;
 
   // `fresh` skips the cache (the plans page always shows the latest).
   load(fresh = false): Observable<SubscriptionOverview> {
@@ -98,5 +110,6 @@ export class SubscriptionService {
   private remember(overview: SubscriptionOverview, token: string | null): void {
     this.overview.set(overview);
     this.loadedFor = token;
+    this.loadedAt = Date.now();
   }
 }

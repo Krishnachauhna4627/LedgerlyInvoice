@@ -21,6 +21,9 @@ class Auth extends BaseController
         'phone'    => ['no_spaces_dashes'],
     ];
 
+    // Profile edits may also carry the code for an email being added.
+    private const PROFILE_EDIT_CLEANERS = self::PROFILE_CLEANERS + ['emailCode' => ['trim', 'empty_to_null']];
+
     private AuthService $auth;
 
     public function __construct()
@@ -107,9 +110,26 @@ class Auth extends BaseController
         return $this->response->setJSON(['user' => $this->auth->getUserById(service('currentUser')->id)]);
     }
 
+    /**
+     * POST /api/auth/me/email-code — an older account without an email gets a code at the address it wants to add;
+     * PUT /api/auth/me then saves the address with that code (emailCode).
+     */
+    public function emailCode()
+    {
+        RateLimit::perIp('email-code', client_ip(), 10, 15 * MINUTE);
+        $data    = $this->validated('emailCode', ['email' => ['trim', 'lower']]);
+        $current = service('currentUser');
+        $this->auth->sendEmailCode($current->id, $data['email'], $current->impersonatorId !== null);
+
+        return $this->response->setJSON([
+            'message'          => "We've emailed a 6-digit code to {$data['email']}.",
+            'expiresInMinutes' => SignupCodes::VALID_SECONDS / 60,
+        ]);
+    }
+
     public function updateMe()
     {
-        $data    = $this->validated('profile', self::PROFILE_CLEANERS);
+        $data    = $this->validated('profile', self::PROFILE_EDIT_CLEANERS);
         $current = service('currentUser');
 
         // An admin using "Log in as" must not add an email of their own and then reset the password with it.
@@ -118,13 +138,15 @@ class Auth extends BaseController
 
     /**
      * POST /api/auth/logout — ends this session on the server too: a copy of the token stops working.
-     * A "Log in as" session shares the user's own session, so ending it leaves the user logged in.
+     * A "Log in as" session shares the user's own session: ending it ends only that token, and the user stays logged in.
      */
     public function logout()
     {
         $current = service('currentUser');
         if ($current->impersonatorId === null) {
             $this->auth->endSession($current->id);
+        } elseif ($current->impersonationTokenId !== null) {
+            AuthService::endImpersonation($current->impersonationTokenId);
         }
 
         return $this->response->setStatusCode(204);

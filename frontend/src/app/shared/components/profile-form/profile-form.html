@@ -36,6 +36,11 @@
       } @else {
         <span id="profile-email-error" class="hint">{{ hasEmail() ? "Your email can't be changed." : "Add your email. It can't be changed later." }}</span>
       }
+      @if (!hasEmail()) {
+        <button type="button" class="btn btn--outline send-code" (click)="sendCode()" [disabled]="sendingCode()">
+          {{ sendingCode() ? 'Sending…' : codeSentTo() ? 'Send a new code' : 'Send code to this email' }}
+        </button>
+      }
     </div>
 
     <div class="field">
@@ -47,6 +52,20 @@
       }
     </div>
   </div>
+
+  @if (!hasEmail() && codeSentTo()) {
+    <div class="field">
+      <label class="field__label" for="profile-email-code">Code from the email *</label>
+      <input id="profile-email-code" class="input" formControlName="emailCode" autocomplete="one-time-code" inputmode="numeric"
+        maxlength="6" [class.is-invalid]="errorFor('emailCode')" [attr.aria-invalid]="!!errorFor('emailCode')"
+        aria-describedby="profile-email-code-error" />
+      @if (errorFor('emailCode'); as message) {
+        <span id="profile-email-code-error" class="field__error">{{ message }}</span>
+      } @else {
+        <span id="profile-email-code-error" class="hint">We sent it to {{ codeSentTo() }}.</span>
+      }
+    </div>
+  }
 
   <div class="actions">
     <button type="button" class="link-btn" (click)="passwordRequested.emit()">Change password</button>

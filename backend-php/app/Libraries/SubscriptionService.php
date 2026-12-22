@@ -111,12 +111,19 @@ class SubscriptionService
             throw new HttpError(500, "Plan {$planId} is missing.");
         }
 
+        $db = db_connect();
+        $db->transException(true)->transStart();
+        // Two payments settling at the same moment (two tabs, callback + webhook) wait for each other here, so the
+        // second period starts where the first ends instead of both covering the same month.
+        $db->query('SELECT id FROM companies WHERE id = ? FOR UPDATE', [$companyId]);
         $utc   = new DateTimeZone('UTC');
         $now   = new DateTimeImmutable('now', $utc);
         $end   = model(SubscriptionModel::class)->latestEndFor($companyId);
         $start = $end !== null && ($endAt = new DateTimeImmutable($end, $utc)) > $now ? $endAt : $now;
+        $id    = $this->insertPeriod($companyId, $plan, $start);
+        $db->transComplete();
 
-        return $this->insertPeriod($companyId, $plan, $start);
+        return $id;
     }
 
     /**
@@ -179,11 +186,14 @@ class SubscriptionService
 
     /**
      * $date plus $months calendar months, kept within the target month (31 Jan + 1 month = 28/29 Feb, not 3 Mar).
+     * From the last day of a month it goes to the last day of the target month (28 Feb + 1 month = 31 Mar), so
+     * renewals chained from a month-end don't get stuck on the 28th and lose days.
      */
     private static function addMonths(DateTimeImmutable $date, int $months): DateTimeImmutable
     {
         $firstOfTarget = $date->modify('first day of this month')->modify("+{$months} months");
-        $day           = min((int) $date->format('j'), (int) $firstOfTarget->format('t'));
+        $lastOfTarget  = (int) $firstOfTarget->format('t');
+        $day           = (int) $date->format('j') === (int) $date->format('t') ? $lastOfTarget : min((int) $date->format('j'), $lastOfTarget);
 
         return $firstOfTarget->setDate((int) $firstOfTarget->format('Y'), (int) $firstOfTarget->format('n'), $day);
     }

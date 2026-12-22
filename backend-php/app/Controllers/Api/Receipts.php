@@ -48,12 +48,16 @@ class Receipts extends BaseController
     {
         $body     = $this->withBankAccount($this->validated('receipt', self::CLEANERS));
         $clientId = $this->ownedClientId((int) $body['clientId']);
+        $db = db_connect();
         try {
+            $db->transException(true)->transStart();
+            LedgerService::lockCompany($this->companyId());
             $id = $this->receipts->insert([...ReceiptModel::toRow($body, $clientId), 'company_id' => $this->companyId()]);
+            $this->ledger->settleInvoices($clientId);
+            $db->transComplete();
         } catch (DatabaseException $e) {
             throw self::duplicateNumberError($e);
         }
-        $this->ledger->settleInvoices($clientId);
 
         return $this->json(ReceiptModel::toDto($this->receipts->findOwned($this->companyId(), (int) $id)), 201);
     }
@@ -64,14 +68,18 @@ class Receipts extends BaseController
         self::refuseIfMadeByInvoice($existing);
         $body     = $this->withBankAccount($this->validated('receipt', self::CLEANERS));
         $clientId = $this->ownedClientId((int) $body['clientId']);
+        $db = db_connect();
         try {
+            $db->transException(true)->transStart();
+            LedgerService::lockCompany($this->companyId());
             $this->receipts->update($existing['id'], ReceiptModel::toRow($body, $clientId));
+            $this->ledger->settleInvoices($clientId);
+            if ((int) $existing['client_id'] !== $clientId) {
+                $this->ledger->settleInvoices((int) $existing['client_id']);
+            }
+            $db->transComplete();
         } catch (DatabaseException $e) {
             throw self::duplicateNumberError($e);
-        }
-        $this->ledger->settleInvoices($clientId);
-        if ((int) $existing['client_id'] !== $clientId) {
-            $this->ledger->settleInvoices((int) $existing['client_id']);
         }
 
         return $this->json(ReceiptModel::toDto($this->receipts->findOwned($this->companyId(), (int) $existing['id'])));
@@ -81,8 +89,12 @@ class Receipts extends BaseController
     {
         $existing = $this->receipts->findOwned($this->companyId(), $this->id($id));
         self::refuseIfMadeByInvoice($existing);
+        $db = db_connect();
+        $db->transException(true)->transStart();
+        LedgerService::lockCompany($this->companyId());
         $this->receipts->delete($existing['id']);
         $this->ledger->settleInvoices((int) $existing['client_id']);
+        $db->transComplete();
 
         return $this->noContent();
     }

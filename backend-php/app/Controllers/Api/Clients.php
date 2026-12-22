@@ -73,9 +73,14 @@ class Clients extends BaseController
 
     public function update(string $id)
     {
-        $row = $this->clients->findOwned($this->companyId(), $this->id($id));
-        $this->clients->update($row['id'], ClientModel::toRow($this->validatedClient((int) $row['id'])));
+        $row  = $this->clients->findOwned($this->companyId(), $this->id($id));
+        $data = ClientModel::toRow($this->validatedClient((int) $row['id']));
+        $db   = db_connect();
+        $db->transException(true)->transStart();
+        LedgerService::lockCompany($this->companyId());
+        $this->clients->update($row['id'], $data);
         (new LedgerService())->settleInvoices((int) $row['id']);
+        $db->transComplete();
 
         return $this->json(ClientModel::toDto($this->clients->findOwned($this->companyId(), (int) $row['id'])));
     }
@@ -124,6 +129,13 @@ class Clients extends BaseController
                 return [];
             }
             if ($type === 'party') {
+                // A head's payments / receipts would turn into money the party owes or is owed.
+                if ($id !== null && $current !== null && $current['party_type'] !== 'party') {
+                    $change = self::typeChangeError($id, $type, $current);
+                    if ($change !== []) {
+                        return $change;
+                    }
+                }
                 if (! isset($errors['stateCode']) && $data['stateCode'] === null) {
                     return ['stateCode' => 'Choose a valid state.'];
                 }
@@ -174,6 +186,15 @@ class Clients extends BaseController
             foreach (['invoices' => 'sales', 'purchases' => 'purchases', 'receipts' => 'receipts', 'vendor_payments' => 'payments'] as $table => $label) {
                 if ($has($table)) {
                     return ['partyType' => "This party has {$label}, so it can't be {$head}."];
+                }
+            }
+
+            return [];
+        }
+        if ($type === 'party') {
+            foreach (['vendor_payments' => 'payments', 'receipts' => 'receipts'] as $table => $label) {
+                if ($has($table)) {
+                    return ['partyType' => "This head has {$label}, so it can't be a party. Delete or move them first."];
                 }
             }
 

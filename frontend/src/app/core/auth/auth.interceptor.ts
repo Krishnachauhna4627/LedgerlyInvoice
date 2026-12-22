@@ -18,7 +18,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(authReq).pipe(
     catchError((err: unknown) => {
-      const isAuthAttempt = req.url.startsWith('/api/auth/login') || req.url.startsWith('/api/auth/signup');
+      // A 401 from logging out (that token had already ended) needs no handling: the app is leaving it anyway.
+      const isAuthAttempt = req.url.startsWith('/api/auth/login') || req.url.startsWith('/api/auth/signup')
+        || req.url.startsWith('/api/auth/logout');
       if (err instanceof HttpErrorResponse && err.status === 401 && token && !isAuthAttempt && auth.isImpersonating()) {
         // A "log in as" session ends after an hour: back to the super user's own session (reloaded, so no data
         // of the other account stays in memory).

@@ -22,22 +22,34 @@ class ItemModel extends Model
     /**
      * Lines of a sale / purchase that use a saved product are in that product's unit: stock is kept in it and never
      * converted (2 BAG of a product kept in KGS would take 2 KGS off). A line without a unit takes the product's.
+     * A product saved without a unit is kept in the first unit it was sold or bought in (see unitInUse()).
      *
      * @param list<array<string, mixed>> $lines
+     * @param array{0: string, 1: string, 2: int}|null $document the document being edited (lines table, its key
+     *                                                          column, id): its old lines don't count
      *
      * @return list<array<string, mixed>>
      */
-    public function withItemUnits(int $companyId, array $lines): array
+    public function withItemUnits(int $companyId, array $lines, ?array $document = null): array
     {
         $ids = array_values(array_unique(array_filter(array_map(static fn (array $l): ?int => isset($l['itemId']) ? (int) $l['itemId'] : null, $lines))));
         if ($ids === []) {
             return $lines;
         }
-        $units  = array_column($this->db->table('items')->select('id, unit')->where('company_id', $companyId)->whereIn('id', $ids)->get()->getResultArray(), 'unit', 'id');
+        $units = array_column($this->db->table('items')->select('id, unit')->where('company_id', $companyId)->whereIn('id', $ids)->get()->getResultArray(), 'unit', 'id');
+        foreach ($units as $id => $unit) {
+            $units[$id] = $unit ?? $this->unitInUse((int) $id, $document);
+        }
         $errors = [];
         foreach ($lines as $i => $line) {
-            $unit = isset($line['itemId']) ? ($units[(int) $line['itemId']] ?? null) : null;
+            if (! isset($line['itemId']) || ! array_key_exists((int) $line['itemId'], $units)) {
+                continue;
+            }
+            $unit = $units[(int) $line['itemId']];
             if ($unit === null) {
+                // Not used with a unit yet: the first line's unit becomes it, for the rest of this document too.
+                $units[(int) $line['itemId']] = $line['unit'] ?? null;
+
                 continue;
             }
             if (($line['unit'] ?? null) === null) {
@@ -51,6 +63,27 @@ class ItemModel extends Model
         }
 
         return $lines;
+    }
+
+    /**
+     * The unit a product's sales / purchases are in (the oldest line that has one), or null.
+     *
+     * @param array{0: string, 1: string, 2: int}|null $except lines of this document don't count
+     */
+    public function unitInUse(int $itemId, ?array $except = null): ?string
+    {
+        foreach (['invoice_items' => 'invoice_id', 'purchase_items' => 'purchase_id'] as $table => $key) {
+            $query = $this->db->table($table)->select('unit')->where('item_id', $itemId)->where('unit IS NOT NULL', null, false);
+            if ($except !== null && $except[0] === $table) {
+                $query->where("{$key} !=", $except[2]);
+            }
+            $unit = $query->orderBy('id')->limit(1)->get()->getRow()?->unit;
+            if ($unit !== null) {
+                return $unit;
+            }
+        }
+
+        return null;
     }
 
     public function findOwned(int $companyId, int $id): array

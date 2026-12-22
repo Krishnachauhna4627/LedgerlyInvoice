@@ -52,7 +52,7 @@ export class ReceiptForm implements OnInit {
     receiptDate: [todayIso(), Validators.required],
     mode: ['bank' as ReceiptMode, Validators.required],
     bankAccountId: [null as number | null],
-    amount: [null as number | null, [Validators.required, Validators.min(0.01), Validators.max(9_999_999_999)]],
+    amount: [null as number | null, [Validators.required, Validators.min(0.01), Validators.max(999_999_999_999.99)]],
     reference: ['', Validators.maxLength(100)],
   });
   private readonly selectedId = signal<number | null>(null);
@@ -95,7 +95,8 @@ export class ReceiptForm implements OnInit {
         clientId: r.clientId,
         receiptDate: r.receiptDate,
         mode: r.mode,
-        bankAccountId: r.bankAccountId,
+        // The company may have arrived first: then its primary account is the default here too.
+        bankAccountId: r.bankAccountId ?? this.bankAccounts()[0]?.id ?? null,
         amount: r.amount,
         reference: r.reference ?? '',
       });

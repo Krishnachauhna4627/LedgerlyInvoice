@@ -75,7 +75,8 @@ class Gst
 
     /**
      * Rounds to paise, an exact half going up (39,547.645 → 39,547.65). The value is first written with 6 decimals,
-     * which removes binary noise (…644999999) at any size; adding an epsilon only did that below about ₹1.
+     * which removes binary noise (…644999999). Line amounts don't depend on it (see calculateLine()): above about
+     * ₹100 crore a float can't hold all the decimals of quantity × rate, so those are worked out in whole numbers.
      * Same as round2() in frontend core/gst/gst.ts, so the preview matches what is saved.
      */
     public static function round2(float $value): float
@@ -111,6 +112,10 @@ class Gst
      */
     public static function calculateLine(array $line, bool $isInterState, bool $reverseCharge = false): array
     {
+        $exact = self::calculateLineInPaise($line, $isInterState, $reverseCharge);
+        if ($exact !== null) {
+            return $exact;
+        }
         $gross          = self::round2($line['quantity'] * $line['unitPrice']);
         $discountAmount = self::lineDiscount($line, $gross);
         $taxableAmount  = self::round2($gross - $discountAmount);
@@ -127,6 +132,56 @@ class Gst
             'igst'          => $igst,
             'totalTax'      => $totalTax,
             'lineTotal'     => self::round2($taxableAmount + $totalTax),
+        ];
+    }
+
+    /**
+     * calculateLine() in whole numbers: quantity in thousandths, rates and percentages in hundredths, amounts in
+     * paise, each step rounded half up like round2(). Exact at any allowed size (floats lose the last decimals of
+     * quantity × rate above about ₹100 crore). Null for values it can't hold exactly (negative, more decimals than
+     * allowed, or far beyond the largest allowed bill), which then go through the float maths and its checks.
+     *
+     * @param array<string, mixed> $line
+     *
+     * @return array{discountAmount: float, taxableAmount: float, cgst: float, sgst: float, igst: float, totalTax: float, lineTotal: float}|null
+     */
+    private static function calculateLineInPaise(array $line, bool $isInterState, bool $reverseCharge): ?array
+    {
+        $scaled = static function (mixed $value, int $scale): ?int {
+            $n = (float) $value * $scale;
+            $i = round($n);
+
+            return $n >= 0 && $n < 1e15 && abs($n - $i) < 1e-6 * max(1.0, abs($n)) ? (int) $i : null;
+        };
+        $quantity = $scaled($line['quantity'], 1000);
+        $price    = $scaled($line['unitPrice'], 100);
+        $rate     = $scaled($line['gstRate'], 100);
+        $value    = $scaled($line['discountValue'] ?? 0, 100);
+        if ($quantity === null || $price === null || $rate === null || $value === null
+            || ($price > 0 && $quantity > intdiv(PHP_INT_MAX - 500, $price))) {
+            return null;
+        }
+        $gross = intdiv($quantity * $price + 500, 1000);
+        if ($gross > 1e16) {
+            return null;
+        }
+        $discount = 0;
+        if ($value > 0 && $gross > 0) {
+            $discount = min($gross, ($line['discountType'] ?? 'percent') === 'amount' ? $value : intdiv($gross * $value + 5000, 10000));
+        }
+        $taxable = $gross - $discount;
+        $tax     = $reverseCharge ? 0 : intdiv($taxable * $rate + 5000, 10000);
+        $cgst    = $isInterState ? 0 : intdiv($tax + 1, 2);
+        $sgst    = $isInterState ? 0 : $tax - $cgst;
+
+        return [
+            'discountAmount' => (float) $discount / 100,
+            'taxableAmount'  => (float) $taxable / 100,
+            'cgst'           => (float) $cgst / 100,
+            'sgst'           => (float) $sgst / 100,
+            'igst'           => $isInterState ? (float) $tax / 100 : 0.0,
+            'totalTax'       => (float) $tax / 100,
+            'lineTotal'      => (float) ($taxable + $tax) / 100,
         ];
     }
 
