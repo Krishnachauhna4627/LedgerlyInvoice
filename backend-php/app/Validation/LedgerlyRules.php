@@ -11,6 +11,14 @@ use App\Libraries\Gst;
 class LedgerlyRules
 {
     /**
+     * New passwords: no control characters (a NUL byte makes bcrypt throw, which was a 500).
+     */
+    public function password_chars($value): bool
+    {
+        return is_string($value) && preg_match('/[\x00-\x1F\x7F]/', $value) !== 1;
+    }
+
+    /**
      * New passwords: at least one letter (A–Z or a–z). Keep in step with frontend core/auth/password-rules.ts.
      */
     public function password_letter($value): bool
@@ -75,7 +83,7 @@ class LedgerlyRules
     }
 
     /**
-     * 'YYYY-MM-DD' (format only, like the Node isoDate rule); iso_date[nullable] also allows null (but not '').
+     * A real calendar day as 'YYYY-MM-DD' (see is_iso_date()); iso_date[nullable] also allows null (but not '').
      */
     public function iso_date($value, ?string $params = null): bool
     {
@@ -84,10 +92,7 @@ class LedgerlyRules
         }
 
         // A real calendar day: MySQL (non-strict) would store 2026-02-30 as 0000-00-00.
-        return is_string($value)
-            && preg_match('/^(\d{4})-(\d{2})-(\d{2})\z/', $value, $m) === 1
-            && (int) $m[1] >= 1
-            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+        return is_iso_date($value);
     }
 
     /**

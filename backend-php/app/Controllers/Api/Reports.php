@@ -94,6 +94,9 @@ class Reports extends BaseController
         ]);
     }
 
+    // MySQL's earliest supported DATE.
+    private const EARLIEST_DATE = '1000-01-01';
+
     private const DASHBOARD_PERIODS = ['this_month', 'last_month', 'this_quarter', 'last_6_months', 'this_year', 'custom'];
 
     /**
@@ -107,15 +110,25 @@ class Reports extends BaseController
     {
         if ($period === 'custom' && $customFrom !== null && $customTo !== null) {
             $days    = (int) ((strtotime($customTo) - strtotime($customFrom)) / 86400) + 1;
-            $prevTo  = date('Y-m-d', strtotime($customFrom . ' -1 day'));
+            // The previous period never starts before MySQL's earliest DATE: a range from year 0001 would
+            // otherwise give a negative year, which MySQL refuses (a 500). With no room before $customFrom
+            // at all, the previous period is empty (from after to).
+            $min      = strtotime(self::EARLIEST_DATE);
+            $prevTo   = strtotime($customFrom . ' -1 day');
+            if ($prevTo < $min) {
+                $prevTo   = $min;
+                $prevFrom = $min + 86400;
+            } else {
+                $prevFrom = max($min, strtotime(date('Y-m-d', $prevTo) . ' -' . ($days - 1) . ' days'));
+            }
             [$fy, $fm] = array_map('intval', explode('-', $customFrom));
             [$ty, $tm] = array_map('intval', explode('-', $customTo));
 
             return [
                 'from'     => $customFrom,
                 'to'       => $customTo,
-                'prevFrom' => date('Y-m-d', strtotime($prevTo . ' -' . ($days - 1) . ' days')),
-                'prevTo'   => $prevTo,
+                'prevFrom' => date('Y-m-d', $prevFrom),
+                'prevTo'   => date('Y-m-d', $prevTo),
                 // The trend charts show the months the period covers (at least 6, at most 24).
                 'months'   => min(24, max(6, ($ty * 12 + $tm) - ($fy * 12 + $fm) + 1)),
             ];
@@ -478,7 +491,7 @@ class Reports extends BaseController
     }
 
     /**
-     * ?from / ?to as 'YYYY-MM-DD'; anything else answers 404 like the Node rangeSchema.
+     * ?from / ?to as real 'YYYY-MM-DD' days; anything else (including 2026-02-30) answers 404 like the Node rangeSchema.
      *
      * @return array{from?: string, to?: string}
      */
@@ -490,7 +503,7 @@ class Reports extends BaseController
             if ($value === null) {
                 continue;
             }
-            if (! is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+            if (! is_iso_date($value)) {
                 throw new HttpError(404, 'Not found.');
             }
             $range[$key] = $value;

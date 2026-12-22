@@ -297,6 +297,7 @@ class InvoiceService
             Gst::applies($seller['gstin']),
         );
         $totals            = $calc['totals'];
+        Gst::assertAmountsFit($calc['lines'], $totals);
 
         $invoice = [
             'company_id'           => $companyId,

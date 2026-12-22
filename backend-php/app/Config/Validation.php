@@ -162,9 +162,10 @@ class Validation extends BaseConfig
 
     // Rules for a password someone chooses (signup, change password); login accepts any existing password.
     // Same rules as frontend core/auth/password-rules.ts. bcrypt only uses the first 72 bytes.
-    private const NEW_PASSWORD_RULES = ['string', 'min_length[8]', 'max_length[72]', 'password_letter', 'password_number', 'password_special'];
+    private const NEW_PASSWORD_RULES = ['string', 'min_length[8]', 'max_length[72]', 'password_chars', 'password_letter', 'password_number', 'password_special'];
 
     private const NEW_PASSWORD_ERRORS = [
+        'password_chars'     => 'Password must not contain control characters.',
         'password_letter'    => 'Password must include at least one letter (A–Z).',
         'password_number'    => 'Password must include at least one number (0–9).',
         'password_special'   => 'Password must include at least one special character, like @ # $ !',
@@ -379,7 +380,7 @@ class Validation extends BaseConfig
             'gstRate'   => self::GST_RATE,
             // Quantity in hand when starting out, in the item's unit (empty = 0).
             'openingStock' => [
-                'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[1000000000]'],
+                'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[999999999.999]'],
                 'errors' => [
                     'js_number'             => 'Opening stock must be a number.',
                     'greater_than_equal_to' => "Opening stock can't be negative.",
@@ -430,7 +431,7 @@ class Validation extends BaseConfig
             'lines.*.narration'   => self::optionalText('Narration', 500),
             'lines.*.hsnSac'      => self::optionalText('HSN/SAC', 20),
             'lines.*.quantity'    => [
-                'rules'  => ['js_number', 'greater_than[0]', 'less_than_equal_to[1000000000]'],
+                'rules'  => ['js_number', 'greater_than[0]', 'less_than_equal_to[999999999.999]'],
                 'errors' => [
                     'js_number'          => 'Quantity must be a number.',
                     'greater_than'       => 'Quantity must be more than 0.',

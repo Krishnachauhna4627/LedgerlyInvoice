@@ -2,6 +2,8 @@
 
 namespace App\Libraries;
 
+use App\Exceptions\HttpError;
+
 /**
  * GST rules shared by invoices and reports. Port of backend/src/lib/gst.js; the frontend mirrors these
  * in core/gst/ for live previews, but the server's numbers are the ones that get saved.
@@ -26,6 +28,34 @@ class Gst
         'PCS', 'NOS', 'SET', 'PRS', 'DOZ', 'BOX', 'PAC', 'BAG', 'BTL', 'CTN', 'ROL',
         'GMS', 'KGS', 'QTL', 'TON', 'MLT', 'LTR', 'CMS', 'MTR', 'SQF', 'SQM', 'UNT', 'OTH',
     ];
+
+    /**
+     * The largest amount a DECIMAL(14,2) money column holds. MySQL (non-strict) would silently cut anything
+     * bigger to this value, so a bill whose amounts don't fit is refused instead (assertAmountsFit()).
+     */
+    public const MAX_AMOUNT = 999999999999.99;
+
+    /**
+     * Refuses (400) a bill whose worked-out lines or totals don't fit the money columns: quantity × rate can be
+     * far larger than either limit allows on its own.
+     *
+     * @param list<array<string, mixed>> $lines  lines from calculateLines()
+     * @param array<array-key, float>    $totals the bill's totals
+     */
+    public static function assertAmountsFit(array $lines, array $totals): void
+    {
+        $amounts = [...array_values($totals)];
+        foreach ($lines as $line) {
+            foreach (['discountAmount', 'taxableAmount', 'cgst', 'sgst', 'igst', 'totalTax', 'lineTotal'] as $key) {
+                $amounts[] = $line[$key] ?? 0.0;
+            }
+        }
+        if (max($amounts) > self::MAX_AMOUNT) {
+            $message = 'Amounts on this bill are too large (the limit is ₹99,999 crore).';
+
+            throw new HttpError(400, $message, ['lines' => $message]);
+        }
+    }
 
     /**
      * Same as the JS Math.round((value + Number.EPSILON) * 100) / 100, so both backends save identical totals.

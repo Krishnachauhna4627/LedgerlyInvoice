@@ -51,7 +51,7 @@ class Clients extends BaseController
         $range  = ['from' => null, 'to' => null];
         foreach (['from', 'to'] as $key) {
             if (array_key_exists($key, $get)) {
-                if (! is_string($get[$key]) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $get[$key]) !== 1) {
+                if (! is_iso_date($get[$key])) {
                     // Any invalid value means no range at all (same as the Node ledgerQuerySchema fallback).
                     $range = ['from' => null, 'to' => null];
 

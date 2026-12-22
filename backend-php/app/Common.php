@@ -48,6 +48,21 @@ if (! function_exists('iso_timestamp')) {
     }
 }
 
+if (! function_exists('is_iso_date')) {
+    /**
+     * A real calendar day as 'YYYY-MM-DD' (not 2026-02-30 or 2026-13-01). Checks request bodies (the iso_date rule)
+     * and ?from / ?to filters: MySQL refuses an impossible date in a query (a 500) and, non-strict, would store it
+     * as 0000-00-00.
+     */
+    function is_iso_date($value): bool
+    {
+        return is_string($value)
+            && preg_match('/^(\d{4})-(\d{2})-(\d{2})\z/', $value, $m) === 1
+            && (int) $m[1] >= 1
+            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+    }
+}
+
 if (! function_exists('today')) {
     /**
      * Today's date in the app time zone (Config\App::$appTimezone), as 'YYYY-MM-DD'.

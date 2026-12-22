@@ -132,7 +132,7 @@ class CashTransfers extends BaseController
         $query = [];
         foreach (['from', 'to'] as $key) {
             if (array_key_exists($key, $get)) {
-                if (! is_string($get[$key]) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $get[$key]) !== 1) {
+                if (! is_iso_date($get[$key])) {
                     return [];
                 }
                 $query[$key] = $get[$key];

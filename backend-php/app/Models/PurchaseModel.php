@@ -117,6 +117,7 @@ class PurchaseModel extends Model
             'total_tax'         => $sum('totalTax'),
         ];
         $row['grand_total'] = Gst::round2($row['sub_total'] + $row['total_tax']);
+        Gst::assertAmountsFit($lines, [$row['sub_total'], $row['total_tax'], $row['grand_total']]);
 
         if ($id === null) {
             $id = (int) $this->insert(['company_id' => $companyId] + $row);

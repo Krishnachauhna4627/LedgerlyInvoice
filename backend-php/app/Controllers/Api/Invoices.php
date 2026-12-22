@@ -137,7 +137,6 @@ class Invoices extends BaseController
         $get      = $this->request->getGet();
         $query    = ['sort' => 'date_desc'];
         $fallback = ['sort' => 'date_desc'];
-        $isDate   = static fn ($v): bool => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) === 1;
 
         if (array_key_exists('search', $get)) {
             if (! is_string($get['search']) || mb_strlen(trim($get['search'])) > 100) {
@@ -147,7 +146,7 @@ class Invoices extends BaseController
         }
         foreach (['from', 'to'] as $key) {
             if (array_key_exists($key, $get)) {
-                if (! $isDate($get[$key])) {
+                if (! is_iso_date($get[$key])) {
                     return $fallback;
                 }
                 $query[$key] = $get[$key];
