@@ -46,7 +46,17 @@ class Company extends BaseController
 
     public function update()
     {
-        $b = $this->validated('seller', self::SELLER_CLEANERS);
+        $b = $this->validated('seller', self::SELLER_CLEANERS, static function (array $data, array $errors): array {
+            // Same rule as a party's: intra / inter-state GST is decided by the state, so the GSTIN must belong to it.
+            $gstin = $data['gstin'] ?? null;
+            $state = $data['stateCode'] ?? null;
+            $valid = ! isset($errors['gstin']) && ! isset($errors['stateCode']) && is_string($gstin) && is_string($state);
+            if ($valid && ! str_starts_with($gstin, $state)) {
+                return ['gstin' => 'GSTIN must start with the selected state code.'];
+            }
+
+            return [];
+        });
 
         // Entries left completely empty are dropped; the first remaining one is the primary account.
         $accounts = array_values(array_filter(

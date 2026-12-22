@@ -35,6 +35,13 @@
   &.is-invalid {
     border-color: var(--color-danger);
   }
+
+  // Shown but fixed (e.g. the account email): looks like text in a box, not an editable field.
+  &[readonly] {
+    background: var(--color-bg);
+    color: var(--color-text-muted);
+    cursor: default;
+  }
 }
 
 .field__error {

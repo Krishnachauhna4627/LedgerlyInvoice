@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Exceptions\HttpError;
+use App\Libraries\DocumentNumbers;
 use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Model;
 
@@ -35,13 +36,7 @@ class ReceiptModel extends Model
      */
     public function nextReceiptNumber(int $companyId): string
     {
-        $row = $this->db->table('receipts')
-            ->select('MAX(CAST(receipt_number AS DECIMAL(65,0))) AS highest', false)
-            ->where('company_id', $companyId)
-            ->where("receipt_number REGEXP '^[0-9]+$'", null, false)
-            ->get()->getRowArray();
-
-        return number_format((float) ($row['highest'] ?? 0) + 1, 0, '', '');
+        return DocumentNumbers::next('receipts', 'receipt_number', $companyId, 'CAST(receipt_number AS DECIMAL(65,0))', "receipt_number REGEXP '^[0-9]+$'");
     }
 
     /**

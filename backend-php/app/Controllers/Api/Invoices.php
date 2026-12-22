@@ -109,7 +109,9 @@ class Invoices extends BaseController
                 $more['dueDate'] = "Due date can't be before the invoice date.";
             }
             // A discount is at most 100%, or in rupees at most the line's quantity × rate.
-            foreach (is_array($data['lines'] ?? null) ? $data['lines'] : [] as $i => $line) {
+            // Only a proper list: lines sent as an object were never cleaned (and 'lines' already has its error).
+            $lines = is_array($data['lines'] ?? null) && array_is_list($data['lines']) && ! isset($errors['lines']) ? $data['lines'] : [];
+            foreach ($lines as $i => $line) {
                 $field = "lines.{$i}.discountValue";
                 if (! is_array($line) || isset($errors["lines.{$i}"]) || isset($errors[$field]) || isset($errors["lines.{$i}.discountType"]) || isset($errors["lines.{$i}.quantity"]) || isset($errors["lines.{$i}.unitPrice"])) {
                     continue;

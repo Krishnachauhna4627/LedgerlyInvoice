@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Exceptions\HttpError;
+use App\Libraries\DocumentNumbers;
 use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Model;
 
@@ -36,13 +37,7 @@ class CashTransferModel extends Model
      */
     public function nextTransferNumber(int $companyId): string
     {
-        $row = $this->db->table('cash_transfers')
-            ->select('MAX(CAST(transfer_number AS DECIMAL(65,0))) AS highest', false)
-            ->where('company_id', $companyId)
-            ->where("transfer_number REGEXP '^[0-9]+$'", null, false)
-            ->get()->getRowArray();
-
-        return number_format((float) ($row['highest'] ?? 0) + 1, 0, '', '');
+        return DocumentNumbers::next('cash_transfers', 'transfer_number', $companyId, 'CAST(transfer_number AS DECIMAL(65,0))', "transfer_number REGEXP '^[0-9]+$'");
     }
 
     /**

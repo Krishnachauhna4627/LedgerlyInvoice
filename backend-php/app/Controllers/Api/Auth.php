@@ -3,6 +3,7 @@
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Exceptions\HttpError;
 use App\Libraries\AuthService;
 use App\Libraries\RateLimit;
 use App\Libraries\SignupCodes;
@@ -115,7 +116,14 @@ class Auth extends BaseController
 
     public function changePassword()
     {
-        $this->auth->changePassword(service('currentUser')->id, $this->validated('passwordChange'));
+        $current = service('currentUser');
+        if ($current->impersonatorId !== null) {
+            throw new HttpError(403, "You can't change this user's password while logged in as them.");
+        }
+        // Someone holding a session must not be able to guess the current password without limit
+        // (login has its own per-account limit).
+        RateLimit::perIp('password_change', (string) $current->id, 10, 15 * MINUTE);
+        $this->auth->changePassword($current->id, $this->validated('passwordChange'));
 
         return $this->response->setStatusCode(204);
     }

@@ -121,11 +121,12 @@ class Validation extends BaseConfig
 
     public array $signup = self::PROFILE + [
         'company' => [
-            'rules'  => ['string', 'required', 'max_length[150]'],
+            'rules'  => ['string', 'required', 'max_length[150]', 'single_line'],
             'errors' => [
-                'string'     => 'Company name is required.',
-                'required'   => 'Company name is required.',
-                'max_length' => 'Company name is too long.',
+                'string'      => 'Company name is required.',
+                'required'    => 'Company name is required.',
+                'max_length'  => 'Company name is too long.',
+                'single_line' => "Company name can't contain line breaks.",
             ],
         ],
         'password' => [
@@ -183,11 +184,12 @@ class Validation extends BaseConfig
 
     private const PROFILE = [
         'name' => [
-            'rules'  => ['string', 'required', 'max_length[100]'],
+            'rules'  => ['string', 'required', 'max_length[100]', 'single_line'],
             'errors' => [
-                'string'     => 'Name is required.',
-                'required'   => 'Name is required.',
-                'max_length' => 'Name is too long.',
+                'string'      => 'Name is required.',
+                'required'    => 'Name is required.',
+                'max_length'  => 'Name is too long.',
+                'single_line' => "Name can't contain line breaks.",
             ],
         ],
         'username' => [
@@ -361,11 +363,12 @@ class Validation extends BaseConfig
                 'errors' => ['js_number' => 'Choose one of your bank accounts.', 'js_integer' => 'Choose one of your bank accounts.', 'greater_than' => 'Choose one of your bank accounts.'],
             ],
             'amount' => [
-                'rules'  => ['js_number', 'greater_than[0]', 'less_than_equal_to[9999999999]'],
+                'rules'  => ['js_number', 'greater_than[0]', 'less_than_equal_to[9999999999]', 'max_decimals[2]'],
                 'errors' => [
                     'js_number'          => 'Amount must be a number.',
                     'greater_than'       => 'Amount must be more than 0.',
                     'less_than_equal_to' => 'Amount is too large.',
+                    'max_decimals'       => 'Amount can have at most 2 decimals.',
                 ],
             ],
             'receiptNumber' => self::requiredText('Receipt No.', 40),
@@ -380,11 +383,12 @@ class Validation extends BaseConfig
             'gstRate'   => self::GST_RATE,
             // Quantity in hand when starting out, in the item's unit (empty = 0).
             'openingStock' => [
-                'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[999999999.999]'],
+                'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[999999999.999]', 'max_decimals[3]'],
                 'errors' => [
                     'js_number'             => 'Opening stock must be a number.',
                     'greater_than_equal_to' => "Opening stock can't be negative.",
                     'less_than_equal_to'    => 'Opening stock is too large.',
+                    'max_decimals'          => 'Opening stock can have at most 3 decimals.',
                 ],
             ],
         ];
@@ -431,11 +435,12 @@ class Validation extends BaseConfig
             'lines.*.narration'   => self::optionalText('Narration', 500),
             'lines.*.hsnSac'      => self::optionalText('HSN/SAC', 20),
             'lines.*.quantity'    => [
-                'rules'  => ['js_number', 'greater_than[0]', 'less_than_equal_to[999999999.999]'],
+                'rules'  => ['js_number', 'greater_than[0]', 'less_than_equal_to[999999999.999]', 'max_decimals[3]'],
                 'errors' => [
                     'js_number'          => 'Quantity must be a number.',
                     'greater_than'       => 'Quantity must be more than 0.',
                     'less_than_equal_to' => 'Quantity is too large.',
+                    'max_decimals'       => 'Quantity can have at most 3 decimals.',
                 ],
             ],
             'lines.*.unit'      => self::UNIT,
@@ -471,11 +476,12 @@ class Validation extends BaseConfig
             'errors' => ['in_list' => 'Choose % or ₹ for the discount.'],
         ];
         $this->invoice['lines.*.discountValue'] = [
-            'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[9999999999]'],
+            'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[9999999999]', 'max_decimals[2]'],
             'errors' => [
                 'js_number'             => 'Discount must be a number.',
                 'greater_than_equal_to' => "Discount can't be negative.",
                 'less_than_equal_to'    => 'Discount is too large.',
+                'max_decimals'          => 'Discount can have at most 2 decimals.',
             ],
         ];
 
@@ -548,11 +554,12 @@ class Validation extends BaseConfig
     ];
 
     private const GST_RATE = [
-        'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[100]'],
+        'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[100]', 'max_decimals[2]'],
         'errors' => [
             'js_number'             => 'GST % must be a number.',
             'greater_than_equal_to' => "GST % can't be negative.",
             'less_than_equal_to'    => 'GST % must be 100 or less.',
+            'max_decimals'          => 'GST % can have at most 2 decimals.',
         ],
     ];
 
@@ -582,11 +589,12 @@ class Validation extends BaseConfig
     private static function openingAmount(string $label): array
     {
         return [
-            'rules'  => ['permit_empty', 'js_number', 'greater_than_equal_to[-9999999999]', 'less_than_equal_to[9999999999]'],
+            'rules'  => ['permit_empty', 'js_number', 'greater_than_equal_to[-9999999999]', 'less_than_equal_to[9999999999]', 'max_decimals[2]'],
             'errors' => [
                 'js_number'             => "{$label} must be a number.",
                 'greater_than_equal_to' => "{$label} is too large.",
                 'less_than_equal_to'    => "{$label} is too large.",
+                'max_decimals'          => "{$label} can have at most 2 decimals.",
             ],
         ];
     }
@@ -619,11 +627,12 @@ class Validation extends BaseConfig
     private static function money(string $label): array
     {
         return [
-            'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[9999999999]'],
+            'rules'  => ['js_number', 'greater_than_equal_to[0]', 'less_than_equal_to[9999999999]', 'max_decimals[2]'],
             'errors' => [
                 'js_number'             => "{$label} must be a number.",
                 'greater_than_equal_to' => "{$label} can't be negative.",
                 'less_than_equal_to'    => "{$label} is too large.",
+                'max_decimals'          => "{$label} can have at most 2 decimals.",
             ],
         ];
     }

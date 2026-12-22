@@ -97,8 +97,13 @@ class Purchases extends BaseController
             (new PaidOnSave())->syncPurchasePayment($this->companyId(), $id);
             $db->transComplete();
         } catch (DatabaseException $e) {
-            if ($e->getCode() === 1062) {
+            // Only the purchase's own unique key is about the number typed; another (the payment a cash / bank
+            // purchase creates) must not be blamed on it.
+            if ($e->getCode() === 1062 && str_contains($e->getMessage(), 'purchase_number')) {
                 throw new HttpError(409, 'This purchase number is already used.', ['purchaseNumber' => 'This purchase number is already used.']);
+            }
+            if ($e->getCode() === 1062) {
+                throw new HttpError(409, "Couldn't save the payment for this purchase. Please try again.");
             }
 
             throw $e;

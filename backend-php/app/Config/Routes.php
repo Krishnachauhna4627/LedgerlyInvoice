@@ -112,7 +112,8 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function (R
         $routes->get('sales/export', 'Reports::salesExport', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('purchases', 'Reports::purchases', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('cash-bank', 'Reports::cashBank');
-        $routes->get('heads', 'Reports::heads');
+        // Expenses & Income lives on the paid Reports page.
+        $routes->get('heads', 'Reports::heads', ['filter' => ['auth', 'subscription:paid']]);
         $routes->get('cash-bank/(:segment)', 'Reports::cashBankLedger/$1');
     });
 

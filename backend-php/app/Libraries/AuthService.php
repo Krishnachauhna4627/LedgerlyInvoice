@@ -16,6 +16,9 @@ class AuthService
 {
     private const BCRYPT_COST = 12;
 
+    // How long an admin's "Log in as" session lasts.
+    public const IMPERSONATION_SECONDS = HOUR;
+
     // bcrypt('not-a-real-password'). Compared against when the account doesn't exist,
     // so response time doesn't reveal which usernames/emails exist.
     private const DUMMY_HASH = '$2y$12$TkJdPVcPSFHi85uqr6k5q.ZYdGtGKoU5SkBXHYNAZoGWnJp13te2.';
@@ -130,7 +133,15 @@ class AuthService
      */
     public function updateProfile(int $id, array $data): ?array
     {
-        $current = $this->users->select('phone')->find($id);
+        $current = $this->users->select('phone, email')->find($id);
+        // Once an account has an email it is fixed: changing it here would let anyone holding a session point the
+        // account at their own address and take it over with "Forgot password". Accounts made before emails were
+        // asked for (no email yet) add theirs once; it must be unique like any other.
+        $email    = strtolower(trim((string) ($current['email'] ?? '')));
+        $hasEmail = $email !== '';
+        if ($current && $hasEmail && $email !== $data['email']) {
+            throw new HttpError(400, 'Please fix the highlighted fields.', ['email' => "Email can't be changed."]);
+        }
         // Only a changed number is checked, so accounts that already share one can still edit their other details.
         if ($current && self::phoneKey((string) $current['phone']) !== self::phoneKey($data['phone'])) {
             $this->assertPhoneFree($data['phone'], $id);
@@ -139,8 +150,8 @@ class AuthService
             $this->users->update($id, [
                 'name'     => $data['name'],
                 'username' => $data['username'],
-                'email'    => $data['email'],
                 'phone'    => $data['phone'],
+                ...($hasEmail ? [] : ['email' => $data['email']]),
             ]);
         } catch (DatabaseException $e) {
             throw self::toDuplicateError($e);
@@ -256,27 +267,31 @@ class AuthService
      *
      * @return array{token: string, user: array<string, mixed>}
      */
-    public function sessionFor(int $userId): array
+    public function sessionFor(int $userId, int $adminId): array
     {
         $user = $this->getUserById($userId);
         if (! $user) {
             throw new HttpError(404, 'User not found.');
         }
+        if (! empty($user['isAdmin'])) {
+            throw new HttpError(400, "You can't log in as another admin.");
+        }
 
-        // Not a login of the user: keep their own device logged in.
-        return $this->createSession($user, false);
+        // Not a login of the user: keep their own device logged in. Short, and marked as the admin's (see AuthFilter).
+        return $this->createSession($user, false, $adminId);
     }
 
     /**
      * Same token as the Node backend: HS256, sub = user id as a string, iat + exp.
      * One device at a time: a new login ($newDevice) gets a new session id, which ends the previous device's session
-     * (AuthFilter compares "sid"). "Log in as" reuses the user's current session id instead, so they stay logged in.
+     * (AuthFilter compares "sid"). "Log in as" reuses the user's current session id instead, so they stay logged in;
+     * its token lasts IMPERSONATION_SECONDS and carries the admin's id ("imp").
      *
      * @param array<string, mixed> $user
      *
      * @return array{token: string, user: array<string, mixed>}
      */
-    private function createSession(array $user, bool $newDevice = true): array
+    private function createSession(array $user, bool $newDevice = true, ?int $impersonatorId = null): array
     {
         $jwt   = config('Jwt');
         $now   = time();
@@ -287,28 +302,35 @@ class AuthService
             $sid = bin2hex(random_bytes(16));
             $users->where('id', (int) $user['id'])->update(['session_id' => $sid]);
         }
-        $token = JWT::encode([
+        $claims = [
             'sub' => (string) $user['id'],
             // Checked by AuthFilter: a password change / reset raises the user's version, ending older tokens.
             'ver' => (int) ($row['token_version'] ?? 0),
             // Checked by AuthFilter: only the latest login's token works (one device at a time).
             'sid' => $sid,
             'iat' => $now,
-            'exp' => $now + $jwt->expiresIn,
-        ], $jwt->secret, 'HS256');
+            'exp' => $now + ($impersonatorId === null ? $jwt->expiresIn : self::IMPERSONATION_SECONDS),
+        ];
+        if ($impersonatorId !== null) {
+            $claims['imp'] = $impersonatorId;
+        }
+        $token = JWT::encode($claims, $jwt->secret, 'HS256');
 
         return ['token' => $token, 'user' => $user];
     }
 
     /**
-     * Saves a new password and ends every existing session of the account.
+     * Saves a new password and ends every existing session of the account. Unused "Forgot password" links stop
+     * working too: one sent before the change must not be able to undo it.
      */
     private function setPassword(int $userId, string $password): void
     {
-        db_connect()->table('users')->where('id', $userId)
+        $db = db_connect();
+        $db->table('users')->where('id', $userId)
             ->set('password_hash', self::hash($password))
             ->set('token_version', 'token_version + 1', false)
             ->update();
+        $db->table('password_resets')->where('user_id', $userId)->where('used_at', null)->delete();
     }
 
     /**

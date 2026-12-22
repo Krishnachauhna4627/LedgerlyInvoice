@@ -156,14 +156,10 @@ class InvoiceService
      */
     public function nextInvoiceNumber(int $companyId): string
     {
-        $row = $this->db->table('invoices')
-            ->select("MAX(CAST(SUBSTRING_INDEX(invoice_number, '-', -1) AS DECIMAL(65,0))) AS highest", false)
-            ->where('company_id', $companyId)
-            // utf8mb4_bin: match case-sensitively like /^(?:INV-\d{4}-)?(\d+)$/ (the column collation is case-insensitive).
-            ->where("invoice_number COLLATE utf8mb4_bin REGEXP '^(INV-[0-9]{4}-)?[0-9]+$'", null, false)
-            ->get()->getRowArray();
-
-        return number_format((float) ($row['highest'] ?? 0) + 1, 0, '', '');
+        // utf8mb4_bin: match case-sensitively like /^(?:INV-\d{4}-)?(\d+)$/ (the column collation is case-insensitive).
+        return DocumentNumbers::next('invoices', 'invoice_number', $companyId,
+            "CAST(SUBSTRING_INDEX(invoice_number, '-', -1) AS DECIMAL(65,0))",
+            "invoice_number COLLATE utf8mb4_bin REGEXP '^(INV-[0-9]{4}-)?[0-9]+$'");
     }
 
     /**
@@ -224,18 +220,36 @@ class InvoiceService
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Draft ↔ issued by hand. Paid / unpaid always follows the receipts (LedgerService::settleInvoices), so a status
+     * the money doesn't support is refused (409) instead of being saved: "paid" with nothing received, or "unpaid"
+     * on an invoice its receipts cover. Asking for "unpaid" on a draft just issues it, however it then settles.
+     */
     public function setInvoiceStatus(int $companyId, int $id, string $status): array
     {
         $existing = $this->findInvoiceRow($companyId, $id);
+        $clientId = $existing['client_id'] === null ? null : (int) $existing['client_id'];
+
+        $this->db->transException(true)->transStart();
         $this->db->table('invoices')->where('id', $id)->update([
             'status'  => $status,
             'paid_at' => $status === 'paid' ? ($existing['paid_at'] ?? new RawSql('CURRENT_TIMESTAMP')) : null,
         ]);
         // A cash / bank sale issued from a draft gets its receipt now (and loses it if put back to draft).
         (new PaidOnSave())->syncInvoiceReceipt($companyId, $id);
-        if ($existing['client_id'] !== null && ($existing['status'] === 'draft') !== ($status === 'draft')) {
-            (new LedgerService())->settleInvoices((int) $existing['client_id']);
+        (new LedgerService())->settleInvoices($clientId);
+
+        $settled = $this->db->table('invoices')->select('status')->where('id', $id)->get()->getRow()->status;
+        $issuing = $existing['status'] === 'draft' && $status === 'unpaid';
+        if ($clientId !== null && $settled !== $status && ! $issuing) {
+            $this->db->transRollback();
+            $this->db->resetTransStatus();
+
+            throw $status === 'paid'
+                ? new HttpError(409, 'No receipt covers this invoice yet. Record a receipt to mark it paid.')
+                : new HttpError(409, 'Receipts cover this invoice, so it stays paid. Change or delete the receipt first.');
         }
+        $this->db->transComplete();
 
         return $this->getInvoice($companyId, $id);
     }
@@ -400,12 +414,17 @@ class InvoiceService
 
     private static function duplicateNumberError(DatabaseException $e): \Throwable
     {
-        if ($e->getCode() === 1062) {
+        if ($e->getCode() !== 1062) {
+            return $e;
+        }
+        // Only the invoice's own unique key is about the number the user typed; another one (the receipt a cash /
+        // bank sale creates) must not be blamed on it.
+        if (str_contains($e->getMessage(), 'invoice_number')) {
             return new HttpError(409, 'This invoice number is already used.', [
                 'invoiceNumber' => 'This invoice number is already used.',
             ]);
         }
 
-        return $e;
+        return new HttpError(409, "Couldn't save the receipt for this sale. Please try again.");
     }
 }

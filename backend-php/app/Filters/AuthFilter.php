@@ -11,7 +11,7 @@ use Firebase\JWT\Key;
 use Throwable;
 
 /**
- * Expects "Authorization: Bearer <token>"; fills service('currentUser') with { id, companyId, isAdmin }.
+ * Expects "Authorization: Bearer <token>"; fills service('currentUser') with { id, companyId, isAdmin, impersonatorId }.
  */
 class AuthFilter implements FilterInterface
 {
@@ -51,6 +51,8 @@ class AuthFilter implements FilterInterface
         $current->id        = (int) $user->id;
         $current->companyId = (int) $user->company_id;
         $current->isAdmin   = (bool) $user->is_admin;
+        // A "Log in as" token (AuthService::sessionFor) names the admin using it.
+        $current->impersonatorId = isset($payload->imp) ? (int) $payload->imp : null;
     }
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Exceptions\HttpError;
+use App\Libraries\DocumentNumbers;
 use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Model;
 
@@ -32,13 +33,7 @@ class VendorPaymentModel extends Model
      */
     public function nextPaymentNumber(int $companyId): string
     {
-        $row = $this->db->table('vendor_payments')
-            ->select('MAX(CAST(payment_number AS DECIMAL(65,0))) AS highest', false)
-            ->where('company_id', $companyId)
-            ->where("payment_number REGEXP '^[0-9]+$'", null, false)
-            ->get()->getRowArray();
-
-        return number_format((float) ($row['highest'] ?? 0) + 1, 0, '', '');
+        return DocumentNumbers::next('vendor_payments', 'payment_number', $companyId, 'CAST(payment_number AS DECIMAL(65,0))', "payment_number REGEXP '^[0-9]+$'");
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Libraries;
 
 use App\Exceptions\HttpError;
 use CodeIgniter\Debug\ExceptionHandlerInterface;
+use CodeIgniter\Exceptions\HTTPExceptionInterface;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\Cors;
 use CodeIgniter\HTTP\IncomingRequest;
@@ -13,7 +14,8 @@ use Throwable;
 
 /**
  * Turns every exception into the JSON error shape the frontend expects (same as the Node error-handler):
- * HttpError → its status / message / errors, unknown route → 404, anything else → logged + 500.
+ * HttpError → its status / message / errors, unknown route → 404, a request CodeIgniter refuses (e.g. a URL with
+ * disallowed characters) → 400, anything else → logged + 500.
  */
 class JsonExceptionHandler implements ExceptionHandlerInterface
 {
@@ -33,6 +35,10 @@ class JsonExceptionHandler implements ExceptionHandlerInterface
         } elseif ($exception instanceof PageNotFoundException) {
             $status = 404;
             $body   = ['message' => 'Not found.'];
+        } elseif ($exception instanceof HTTPExceptionInterface && $exception->getCode() >= 400 && $exception->getCode() < 500) {
+            // The client's mistake (BadRequestException: disallowed URL characters, …), not a server error.
+            $status = $exception->getCode();
+            $body   = ['message' => 'Bad request.'];
         } else {
             log_message('error', (string) $exception);
             $status = 500;

@@ -112,6 +112,13 @@ abstract class BaseController extends Controller
                         continue;
                     }
                     $data[$list][$index] = self::cleanFields($entry, $steps);
+                    // Wildcard rules check each element of an array as if it were the field itself, so ['x', 'y']
+                    // would pass as text and break the save (a 500). No list entry has a field that is a list.
+                    foreach ($data[$list][$index] as $key => $value) {
+                        if (is_array($value)) {
+                            $errors["{$list}.{$index}.{$key}"] = 'Invalid input: expected a single value, received ' . LedgerlyRules::jsType($value);
+                        }
+                    }
                 }
 
                 continue;

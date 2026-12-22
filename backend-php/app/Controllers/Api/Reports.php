@@ -198,20 +198,23 @@ class Reports extends BaseController
     }
 
     /**
-     * What we owed vendors at the end of $date (purchase bills − payments, per vendor name); advances don't reduce it.
+     * What we owed vendors at the end of $date (purchase bills − payments, per vendor); advances don't reduce it.
+     * A vendor is its saved party (so renaming it, or two vendors with the same name, can't mix up balances);
+     * old bills and payments not linked to a party fall back to the vendor name they were saved with.
      *
      * @return array{amount: float, count: int}
      */
     private static function payableAt(int $companyId, string $date): array
     {
-        $row = db_connect()->query(
+        $vendor = "COALESCE(CONCAT('party:', client_id), CONCAT('name:', vendor_name))";
+        $row    = db_connect()->query(
             "SELECT SUM(GREATEST(bal, 0)) AS amount, SUM(bal > 0) AS count FROM (
-               SELECT vendor_name, SUM(amt) AS bal FROM (
-                 SELECT vendor_name, grand_total AS amt FROM purchases WHERE company_id = ? AND purchase_date <= ?
+               SELECT vendor_key, SUM(amt) AS bal FROM (
+                 SELECT {$vendor} AS vendor_key, grand_total AS amt FROM purchases WHERE company_id = ? AND purchase_date <= ?
                  UNION ALL
-                 SELECT vendor_name, -amount AS amt FROM vendor_payments WHERE company_id = ? AND payment_date <= ?
+                 SELECT {$vendor} AS vendor_key, -amount AS amt FROM vendor_payments WHERE company_id = ? AND payment_date <= ?
                    AND (client_id IS NULL OR client_id IN (SELECT id FROM clients WHERE party_type = 'party'))
-               ) u GROUP BY vendor_name) t",
+               ) u GROUP BY vendor_key) t",
             [$companyId, $date, $companyId, $date],
         )->getRowArray();
 

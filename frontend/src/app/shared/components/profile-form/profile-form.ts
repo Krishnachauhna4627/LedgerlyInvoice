@@ -48,6 +48,8 @@ export class ProfileForm implements OnInit {
   protected readonly submitted = signal(false);
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
+  // An email, once set, can't be changed; accounts made before emails were asked for add theirs once.
+  protected readonly hasEmail = signal(false);
 
   ngOnInit(): void {
     const user = this.auth.user();
@@ -58,6 +60,7 @@ export class ProfileForm implements OnInit {
         email: user.email ?? '',
         phone: user.phone,
       });
+      this.hasEmail.set(!!user.email);
     }
   }
 

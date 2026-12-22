@@ -11,6 +11,28 @@ use App\Libraries\Gst;
 class LedgerlyRules
 {
     /**
+     * A number with at most $params decimals (2 for rupees and GST %, 3 for quantities): what its DECIMAL column
+     * keeps. More would be rounded away silently when saved (a rate of 0.005 stored as 0.01, 0.001 as 0).
+     */
+    public function max_decimals($value, string $params): bool
+    {
+        if (! is_int($value) && ! is_float($value)) {
+            return true; // js_number reports it
+        }
+
+        return round((float) $value, (int) $params) === (float) $value;
+    }
+
+    /**
+     * One line of plain text: no line breaks or other control characters. Names are put into emails
+     * ("Hi {name},"), where a line break would let anyone add their own lines to a message we send.
+     */
+    public function single_line($value): bool
+    {
+        return is_string($value) && preg_match('/[\p{Cc}\x{2028}\x{2029}]/u', $value) !== 1;
+    }
+
+    /**
      * New passwords: no control characters (a NUL byte makes bcrypt throw, which was a 500).
      */
     public function password_chars($value): bool
@@ -103,9 +125,13 @@ class LedgerlyRules
         return (is_int($value) || is_float($value)) && is_finite($value);
     }
 
+    /**
+     * A whole number within JavaScript's safe range (Number.isSafeInteger, like zod's .int()). Used for ids: a larger
+     * value such as 1e20 can't become a PHP int (a 500), and no id is ever that big.
+     */
     public function js_integer($value): bool
     {
-        return $this->js_number($value) && floor($value) == $value;
+        return $this->js_number($value) && floor($value) == $value && abs($value) <= 9007199254740991;
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Exceptions\HttpError;
+use App\Libraries\DocumentNumbers;
 use App\Libraries\Gst;
 use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Model;
@@ -69,13 +70,7 @@ class PurchaseModel extends Model
      */
     public function nextPurchaseNumber(int $companyId): string
     {
-        $row = $this->db->table('purchases')
-            ->select('MAX(CAST(purchase_number AS DECIMAL(65,0))) AS highest', false)
-            ->where('company_id', $companyId)
-            ->where("purchase_number REGEXP '^[0-9]+$'", null, false)
-            ->get()->getRowArray();
-
-        return number_format((float) ($row['highest'] ?? 0) + 1, 0, '', '');
+        return DocumentNumbers::next('purchases', 'purchase_number', $companyId, 'CAST(purchase_number AS DECIMAL(65,0))', "purchase_number REGEXP '^[0-9]+$'");
     }
 
     /**

@@ -56,7 +56,8 @@ class Admin extends BaseController
 
     /**
      * POST /api/admin/users/:id/login-as — a session as that user, so the super user can see the app
-     * exactly as they do. Same { token, user } shape as /api/auth/login. Every use is logged.
+     * exactly as they do. Same { token, user } shape as /api/auth/login. Every use is logged. The session lasts an
+     * hour, can't be used to change the user's password, and never works on another admin.
      */
     public function loginAs(string $id)
     {
@@ -65,7 +66,7 @@ class Admin extends BaseController
         if ($userId === $adminId) {
             throw new HttpError(400, "You're already logged in as this user.");
         }
-        $session = (new AuthService())->sessionFor($userId);
+        $session = (new AuthService())->sessionFor($userId, $adminId);
         log_message('notice', 'Admin user {admin} logged in as user {user}.', ['admin' => $adminId, 'user' => $userId]);
 
         return $this->json($session);

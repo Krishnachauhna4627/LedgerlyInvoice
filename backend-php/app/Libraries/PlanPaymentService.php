@@ -163,6 +163,13 @@ class PlanPaymentService
      */
     public function handleResult(array $post): string
     {
+        // PayU posts plain fields; anything else (e.g. txnid[]=x from someone probing the public URL) is not
+        // a real result, and would break the string handling below (a 500).
+        foreach ($post as $value) {
+            if (! is_scalar($value) && $value !== null) {
+                return 'invalid';
+            }
+        }
         if (! $this->enabled() || ! $this->gateway->verifyResponse($post)) {
             log_message('warning', 'PayU result with a bad hash for txnid {txnid}', ['txnid' => (string) ($post['txnid'] ?? '')]);
 
