@@ -99,6 +99,8 @@
   </div>
   }
 
+  <!-- Heads have no opening balance (the server stores 0 for them). -->
+  @if (!isHead()) {
   <div class="row">
     <div class="field">
       <label class="field__label" for="client-opening">Opening balance (₹)</label>
@@ -119,6 +121,7 @@
       </select>
     </div>
   </div>
+  }
 
   <div class="actions">
     <button type="button" class="btn btn--outline" (click)="cancelled.emit()">Cancel</button>

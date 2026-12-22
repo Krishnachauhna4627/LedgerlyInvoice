@@ -77,6 +77,12 @@ abstract class LedgerlyDatabaseTestCase extends CIUnitTestCase
 
     private static function forgetConnections(): void
     {
-        (new ReflectionClass(DatabaseConfig::class))->setStaticPropertyValue('instances', []);
+        // Close them first: a forgotten connection stays open (models keep a reference), and with one left per
+        // test the suite runs into MySQL's max_connections.
+        $config = new ReflectionClass(DatabaseConfig::class);
+        foreach ($config->getStaticPropertyValue('instances') as $connection) {
+            $connection->close();
+        }
+        $config->setStaticPropertyValue('instances', []);
     }
 }

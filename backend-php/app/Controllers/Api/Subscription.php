@@ -5,6 +5,7 @@ namespace App\Controllers\Api;
 use App\Controllers\BaseController;
 use App\Exceptions\HttpError;
 use App\Libraries\PlanPaymentService;
+use App\Libraries\RateLimit;
 use App\Libraries\SubscriptionService;
 use App\Models\PlanModel;
 use App\Models\SubscriptionPaymentModel;
@@ -44,6 +45,8 @@ class Subscription extends BaseController
         if ($user->isAdmin) {
             throw new HttpError(400, "Admin accounts don't need a plan.");
         }
+        // Each checkout records a pending payment: 20 an hour is plenty for a person retrying.
+        RateLimit::perIp('checkout', (string) $user->companyId, 20, HOUR);
         $planCode = $this->body()['planCode'] ?? null;
         if (! is_string($planCode) || $planCode === '') {
             throw new HttpError(400, 'Please fix the highlighted fields.', ['planCode' => 'Choose a plan.']);

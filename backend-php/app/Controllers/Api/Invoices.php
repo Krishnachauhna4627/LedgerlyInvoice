@@ -14,7 +14,7 @@ class Invoices extends BaseController
 {
     private const CLEANERS = [
         'clientId'          => ['number'],
-        'invoiceNumber'     => ['trim'],
+        'invoiceNumber'     => ['whole_number_text', 'trim'],
         'invoiceDate'       => [],
         'dueDate'           => [],
         'placeOfSupplyCode' => [],

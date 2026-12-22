@@ -15,7 +15,7 @@ use CodeIgniter\Database\Exceptions\DatabaseException;
 class CashTransfers extends BaseController
 {
     private const CLEANERS = [
-        'transferNumber'    => ['trim'],
+        'transferNumber'    => ['whole_number_text', 'trim'],
         'transferDate'      => [],
         'fromMode'          => [],
         'fromBankAccountId' => ['nullable_number'],

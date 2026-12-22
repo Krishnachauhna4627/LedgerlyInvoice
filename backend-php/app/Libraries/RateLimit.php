@@ -13,7 +13,7 @@ use App\Exceptions\HttpError;
  */
 class RateLimit
 {
-    // Failed logins allowed per account (username/email) before it is paused, and for how long.
+    // Failed logins allowed per account (its username and email together) before it is paused, and for how long.
     public const LOGIN_FAILURES_MAX    = 10;
     public const LOGIN_FAILURES_WINDOW = 15 * MINUTE;
 
@@ -57,8 +57,8 @@ class RateLimit
     }
 
     /**
-     * Lifts the failed-login pause for an account's username and email (after its password was reset,
-     * so the new password works straight away). Logins arrive lowercased, so the keys are too.
+     * Lifts the failed-login pause for the given counters (an account's, after its password was reset, so the new
+     * password works straight away). Keys are trimmed and lowercased like logins.
      */
     public static function clearLoginFailures(string ...$logins): void
     {

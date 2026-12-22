@@ -19,7 +19,7 @@ final class InvoiceDiscountApiTest extends LedgerlyDatabaseTestCase
         parent::setUp();
         $this->signUpWithFullAccess();
         // GST applies only with our GSTIN; the party is in our state (03) → CGST + SGST.
-        $this->testDb->table('companies')->update(['gstin' => '03ABCDE1234F1Z5']);
+        $this->testDb->table('companies')->update(['gstin' => '03ABCDE1234F1ZA']);
         $this->party = $this->createParty();
     }
 

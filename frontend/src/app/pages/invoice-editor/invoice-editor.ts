@@ -25,6 +25,7 @@ import { DiscountType, calculateInvoice, gstApplies, round2 } from '../../core/g
 import { stateLabel } from '../../core/gst/gst-states';
 import { InvoiceService } from '../../core/invoices/invoice.service';
 import { addDays, todayIso } from '../../core/ui/dates';
+import { parseRouteId } from '../../core/ui/route-id';
 import { ToastService } from '../../core/ui/toast.service';
 import { Icon } from '../../shared/components/icon/icon';
 import { PageHeader } from '../../shared/components/page-header/page-header';
@@ -95,10 +96,12 @@ export class InvoiceEditor {
     { value: 'minimal', label: 'Minimal' },
   ];
 
-  private readonly invoiceId = Number(this.route.snapshot.paramMap.get('id')) || null;
+  // /invoices/:id/edit with an id that can't exist shows "not found", never a blank new invoice.
+  private readonly idParam = this.route.snapshot.paramMap.get('id');
+  private readonly invoiceId = parseRouteId(this.idParam);
   private readonly duplicateFrom = Number(this.route.snapshot.queryParamMap.get('from')) || null;
   // A duplicate becomes a plain new invoice once it is saved (see startNextInvoice).
-  protected readonly mode = signal<Mode>(this.invoiceId ? 'edit' : this.duplicateFrom ? 'duplicate' : 'new');
+  protected readonly mode = signal<Mode>(this.idParam !== null ? 'edit' : this.duplicateFrom ? 'duplicate' : 'new');
 
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
@@ -207,6 +210,11 @@ export class InvoiceEditor {
   }
 
   private load(): void {
+    if (this.idParam !== null && this.invoiceId === null) {
+      this.loadError.set("This invoice doesn't exist.");
+      this.loading.set(false);
+      return;
+    }
     const source$: Observable<Invoice | null> = this.invoiceId
       ? this.invoices.get(this.invoiceId)
       : this.duplicateFrom

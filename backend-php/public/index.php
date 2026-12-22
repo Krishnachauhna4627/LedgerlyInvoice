@@ -3,6 +3,9 @@
 use CodeIgniter\Boot;
 use Config\Paths;
 
+// Don't advertise the PHP version (X-Powered-By).
+header_remove('X-Powered-By');
+
 /*
  *---------------------------------------------------------------
  * CHECK PHP VERSION

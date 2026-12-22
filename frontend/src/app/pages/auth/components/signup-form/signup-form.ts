@@ -14,7 +14,7 @@ type Field = 'username' | 'email' | 'phone' | 'company' | 'password' | 'acceptTe
 const MESSAGES: Record<Field, Record<string, string>> = {
   username: {
     required: 'Username is required.',
-    pattern: 'Use 3–30 letters, numbers, dots or underscores.',
+    pattern: 'Use 3–30 letters, numbers, dots or underscores, with at least one letter or number.',
   },
   email: {
     required: 'Email is required.',
@@ -48,7 +48,7 @@ export class SignupForm {
   readonly loginRequested = output();
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    username: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9._]{3,30}$/)]],
+    username: ['', [Validators.required, Validators.pattern(/^(?=[._]*[A-Za-z0-9])[A-Za-z0-9._]{3,30}$/)]],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
     phone: ['', [Validators.required, Validators.pattern(/^\+?(?:[\s-]*\d){10,15}[\s-]*$/)]],
     // Also saved as the account's name (shown in the sidebar and "Welcome back"); the account's name is at most 100.

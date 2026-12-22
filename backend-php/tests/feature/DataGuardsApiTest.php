@@ -157,7 +157,7 @@ final class DataGuardsApiTest extends LedgerlyDatabaseTestCase
     public function testValuesThatFitTheirColumnsAreKept(): void
     {
         // GST is only charged with our own GSTIN.
-        $this->testDb->table('companies')->update(['gstin' => '03ABCDE1234F1Z5']);
+        $this->testDb->table('companies')->update(['gstin' => '03ABCDE1234F1ZA']);
         $line = ['quantity' => 2.125, 'unitPrice' => 10.25, 'gstRate' => 0.25] + $this->line(1);
         $this->api('post', 'api/invoices', $this->invoiceBody($this->party, ['lines' => [$line]]))->assertStatus(201);
 
@@ -274,8 +274,8 @@ final class DataGuardsApiTest extends LedgerlyDatabaseTestCase
 
     public function testCompanyGstinFromAnotherStateIsAFieldError(): void
     {
-        $this->assertApiError(400, self::INVALID, fn () => $this->api('put', 'api/company', $this->company(['gstin' => '07ABCDE1234F1Z5'])),
+        $this->assertApiError(400, self::INVALID, fn () => $this->api('put', 'api/company', $this->company(['gstin' => '07ABCDE1234F1Z2'])),
             ['gstin' => 'GSTIN must start with the selected state code.']);
-        $this->api('put', 'api/company', $this->company(['gstin' => '03ABCDE1234F1Z5']))->assertStatus(200);
+        $this->api('put', 'api/company', $this->company(['gstin' => '03ABCDE1234F1ZA']))->assertStatus(200);
     }
 }

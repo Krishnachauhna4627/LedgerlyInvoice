@@ -15,7 +15,7 @@ use CodeIgniter\Database\Exceptions\DatabaseException;
 class Purchases extends BaseController
 {
     private const CLEANERS = [
-        'purchaseNumber' => ['trim'],
+        'purchaseNumber' => ['whole_number_text', 'trim'],
         'clientId'       => ['number'],
         'purchaseDate'   => [],
         'note'           => ['trim', 'empty_to_null'],

@@ -95,6 +95,8 @@ class AuthService
      */
     private function assertSignupFree(array $data): void
     {
+        self::assertUsernameAllowed($data['username']);
+        self::assertPasswordNotGuessable($data['password'], 'password', $data['username'], $data['email']);
         if ($this->users->where('username', $data['username'])->countAllResults() > 0) {
             throw new HttpError(409, 'That username is already taken.', ['username' => 'That username is already taken.']);
         }
@@ -113,15 +115,17 @@ class AuthService
      */
     public function login(array $data): array
     {
-        RateLimit::assertLoginAllowed($data['login']);
         $column = str_contains($data['login'], '@') ? 'email' : 'username';
         $row    = $this->users->select('id, password_hash')->where($column, $data['login'])->first();
-        $valid  = password_verify($data['password'], $row['password_hash'] ?? self::DUMMY_HASH);
+        // Failures count per account, so its username and email share one limit (not 10 guesses each).
+        $account = $row ? self::loginKey((int) $row['id']) : $data['login'];
+        RateLimit::assertLoginAllowed($account);
+        $valid = password_verify($data['password'], $row['password_hash'] ?? self::DUMMY_HASH);
         if (! $row || ! $valid) {
-            RateLimit::loginFailed($data['login']);
+            RateLimit::loginFailed($account);
             throw new HttpError(401, 'Incorrect username/email or password.');
         }
-        RateLimit::loginSucceeded($data['login']);
+        RateLimit::loginSucceeded($account);
 
         return $this->createSession($this->getUserById((int) $row['id']));
     }
@@ -133,7 +137,7 @@ class AuthService
      */
     public function updateProfile(int $id, array $data): ?array
     {
-        $current = $this->users->select('phone, email')->find($id);
+        $current = $this->users->select('phone, email, username')->find($id);
         // Once an account has an email it is fixed: changing it here would let anyone holding a session point the
         // account at their own address and take it over with "Forgot password". Accounts made before emails were
         // asked for (no email yet) add theirs once; it must be unique like any other.
@@ -141,6 +145,9 @@ class AuthService
         $hasEmail = $email !== '';
         if ($current && $hasEmail && $email !== $data['email']) {
             throw new HttpError(400, 'Please fix the highlighted fields.', ['email' => "Email can't be changed."]);
+        }
+        if ($current && $current['username'] !== $data['username']) {
+            self::assertUsernameAllowed($data['username']);
         }
         // Only a changed number is checked, so accounts that already share one can still edit their other details.
         if ($current && self::phoneKey((string) $current['phone']) !== self::phoneKey($data['phone'])) {
@@ -168,12 +175,13 @@ class AuthService
      */
     public function changePassword(int $id, array $data): void
     {
-        $row = $this->users->select('password_hash')->find($id);
+        $row = $this->users->select('password_hash, username, email')->find($id);
         if (! $row || ! password_verify($data['currentPassword'], $row['password_hash'])) {
             throw new HttpError(400, 'Current password is incorrect.', [
                 'currentPassword' => 'Current password is incorrect.',
             ]);
         }
+        self::assertPasswordNotGuessable($data['newPassword'], 'newPassword', $row['username'], $row['email']);
         $this->setPassword($id, $data['newPassword']);
     }
 
@@ -243,6 +251,9 @@ class AuthService
         if (! $reset) {
             throw $invalid;
         }
+        // Checked before the link is used up, so they can try another password with the same link.
+        $user = $this->users->select('username, email')->find((int) $reset['user_id']);
+        self::assertPasswordNotGuessable($password, 'password', $user['username'] ?? null, $user['email'] ?? null);
 
         $db->transException(true)->transStart();
         // Claim the link first; if two requests race, only the one that marks it used goes on.
@@ -256,10 +267,7 @@ class AuthService
         $db->table('password_resets')->where('user_id', (int) $reset['user_id'])->where('id !=', (int) $reset['id'])->delete();
         $db->transComplete();
 
-        $user = $this->users->select('email, username')->find((int) $reset['user_id']);
-        if ($user) {
-            RateLimit::clearLoginFailures((string) $user['email'], (string) $user['username']);
-        }
+        RateLimit::clearLoginFailures(self::loginKey((int) $reset['user_id']));
     }
 
     /**
@@ -344,6 +352,59 @@ class AuthService
         return rtrim($url, '/') . '/';
     }
 
+    /**
+     * Names people could mistake for the app's own staff, or that look like system accounts. Existing accounts
+     * keep theirs (the seeded super user is "admin"); only new or changed usernames are checked.
+     */
+    private const RESERVED_USERNAMES = ['admin', 'administrator', 'root', 'superuser', 'system', 'support', 'help',
+        'helpdesk', 'billing', 'security', 'staff', 'team', 'official', 'gogna', 'ledgerly', 'api', 'www', 'mail',
+        'noreply', 'no_reply', 'postmaster', 'webmaster', 'null', 'undefined'];
+
+    private static function assertUsernameAllowed(string $username): void
+    {
+        if (in_array($username, self::RESERVED_USERNAMES, true)) {
+            throw new HttpError(409, 'That username is already taken.', ['username' => 'That username is already taken.']);
+        }
+    }
+
+    /**
+     * Words that make a password easy to guess even with a number and a symbol added ("Password1!", "Welcome@123").
+     */
+    private const COMMON_PASSWORD_WORDS = ['password', 'passw', 'pass', 'qwerty', 'qwertyuiop', 'asdf', 'asdfgh',
+        'zxcvbn', 'abc', 'abcd', 'abcdef', 'admin', 'welcome', 'letmein', 'iloveyou', 'india', 'bharat', 'login',
+        'user', 'test', 'secret', 'monkey', 'dragon', 'sunshine', 'princess', 'football', 'cricket', 'master',
+        'gogna', 'ledgerly', 'invoice', 'changeme', 'aa', 'a', 'x', 'p'];
+
+    /**
+     * Refuses a new password that is easy to guess: a common word with only numbers and symbols added, or one that
+     * contains the username or the name part of the email. (Format rules are in Config\Validation.)
+     */
+    private static function assertPasswordNotGuessable(string $password, string $field, ?string $username, ?string $email): void
+    {
+        $lower   = mb_strtolower($password);
+        $letters = preg_replace('/[^a-z]/', '', $lower);
+        $local   = strtolower((string) strstr((string) $email, '@', true));
+        $message = match (true) {
+            in_array($letters, self::COMMON_PASSWORD_WORDS, true)
+                => 'This password is too easy to guess. Try a few unrelated words.',
+            $username !== null && strlen($username) >= 3 && str_contains($lower, strtolower($username)),
+            strlen($local) >= 4 && str_contains($lower, $local)
+                => "Password can't contain your username or email.",
+            default => null,
+        };
+        if ($message !== null) {
+            throw new HttpError(400, 'Please fix the highlighted fields.', [$field => $message]);
+        }
+    }
+
+    /**
+     * The failed-login counter of an existing account (RateLimit), whichever of its username or email is typed.
+     */
+    private static function loginKey(int $userId): string
+    {
+        return "user:{$userId}";
+    }
+
     private static function hash(string $password): string
     {
         return password_hash($password, PASSWORD_BCRYPT, ['cost' => self::BCRYPT_COST]);
@@ -377,9 +438,11 @@ class AuthService
      */
     private static function phoneKey(string $phone): string
     {
-        $digits = preg_replace('/\D/', '', $phone);
+        // Leading zeros (0, 00 for international) and then a 91 country code are dropped, so 0091…, 091…,
+        // +091… and 0… all match the same 10-digit number.
+        $digits = ltrim(preg_replace('/\D/', '', $phone), '0');
 
-        return preg_replace('/^(?:91|0)(?=\d{10}$)/', '', $digits);
+        return strlen($digits) === 12 && str_starts_with($digits, '91') ? substr($digits, 2) : $digits;
     }
 
     /**

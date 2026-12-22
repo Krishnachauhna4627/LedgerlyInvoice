@@ -26,8 +26,8 @@ class Payu extends BaseConfig
         $this->salt = trim((string) env('PAYU_SALT', ''));
         $this->live = strtolower(trim((string) env('PAYU_MODE', 'test'))) === 'live';
 
-        $demo       = strtolower(trim((string) env('PAYMENT_DEMO', '')));
-        $this->demo = $demo === '' ? ENVIRONMENT !== 'production' : in_array($demo, ['1', 'true', 'yes', 'on'], true);
+        // Off unless asked for: a deploy that forgets CI_ENVIRONMENT=production must not give plans away.
+        $this->demo = in_array(strtolower(trim((string) env('PAYMENT_DEMO', ''))), ['1', 'true', 'yes', 'on'], true);
     }
 
     public function enabled(): bool

@@ -41,6 +41,9 @@ class Database extends Config
         'encrypt'      => false,
         'compress'     => false,
         'strictOn'     => false,
+        // A failed transaction (e.g. a duplicate number, already rolled back) must not make every later
+        // transaction of the same request roll back silently.
+        'transStrict'  => false,
         'failover'     => [],
         'port'         => 3306,
         // INT / DECIMAL columns as PHP numbers, so JSON matches the Node API (knex decimalNumbers).
@@ -180,6 +183,9 @@ class Database extends Config
         'encrypt'     => false,
         'compress'    => false,
         'strictOn'    => false,
+        // A failed transaction (e.g. a duplicate number, already rolled back) must not make every later
+        // transaction of the same request roll back silently.
+        'transStrict' => false,
         'failover'    => [],
         'port'        => 3306,
         'foreignKeys' => true,

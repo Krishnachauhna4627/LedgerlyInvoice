@@ -16,7 +16,7 @@ use CodeIgniter\Database\Exceptions\DatabaseException;
 class VendorPayments extends BaseController
 {
     private const CLEANERS = [
-        'paymentNumber' => ['trim'],
+        'paymentNumber' => ['whole_number_text', 'trim'],
         'clientId'      => ['number'],
         'paymentDate'   => [],
         'mode'          => [],

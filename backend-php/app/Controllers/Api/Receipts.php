@@ -17,7 +17,7 @@ class Receipts extends BaseController
 {
     private const CLEANERS = [
         'clientId'    => ['number'],
-        'receiptNumber' => ['trim'],
+        'receiptNumber' => ['whole_number_text', 'trim'],
         'receiptDate' => [],
         'mode'        => [],
         'bankAccountId' => ['nullable_number'],

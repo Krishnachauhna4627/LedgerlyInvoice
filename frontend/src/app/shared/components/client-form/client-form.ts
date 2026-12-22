@@ -4,7 +4,7 @@ import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, Validatio
 import { toApiError } from '../../../core/api/api-error';
 import { ClientService } from '../../../core/data/client.service';
 import { Client, ClientInput, PARTY_TYPES, PartyType } from '../../../core/data/models';
-import { GST_STATES, GSTIN_PATTERN } from '../../../core/gst/gst-states';
+import { GST_STATES, GSTIN_PATTERN, gstinChecksumValid } from '../../../core/gst/gst-states';
 import { MOBILE_PATTERN, toMobileDigits } from '../../../core/ui/phone';
 import { ToastService } from '../../../core/ui/toast.service';
 
@@ -14,7 +14,11 @@ const MESSAGES: Record<Field, Record<string, string>> = {
   name: { required: 'Party name is required.', maxlength: 'Party name is too long.' },
   address: { maxlength: 'Address is too long.' },
   stateCode: { stateRequired: 'Choose a state.' },
-  gstin: { pattern: 'Enter a valid 15-character GSTIN.', stateMismatch: 'GSTIN must start with the selected state code.' },
+  gstin: {
+    pattern: 'Enter a valid 15-character GSTIN.',
+    stateMismatch: 'GSTIN must start with the selected state code.',
+    checksum: "This GSTIN's last character doesn't match. Please check it.",
+  },
   phone: { pattern: 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.' },
   email: { email: 'Enter a valid email address.', maxlength: 'Email is too long.' },
   openingAmount: { min: "Opening balance can't be negative.", max: 'Opening balance is too large.' },
@@ -30,6 +34,7 @@ function gstinValidator(control: AbstractControl): ValidationErrors | null {
   const value = String(control.value ?? '').trim().toUpperCase();
   if (!value) return null;
   if (!GSTIN_PATTERN.test(value)) return { pattern: true };
+  if (!gstinChecksumValid(value)) return { checksum: true };
   const stateCode = control.parent?.get('stateCode')?.value;
   return stateCode && !value.startsWith(stateCode) ? { stateMismatch: true } : null;
 }

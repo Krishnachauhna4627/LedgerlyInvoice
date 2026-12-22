@@ -182,6 +182,16 @@ class App extends BaseConfig
      */
     public array $proxyIPs = [];
 
+    public function __construct()
+    {
+        parent::__construct();
+        // TRUSTED_PROXY / TRUSTED_PROXY_HEADER in .env (see .env.example).
+        $proxy = trim((string) env('TRUSTED_PROXY', ''));
+        if ($proxy !== '') {
+            $this->proxyIPs = [$proxy => trim((string) env('TRUSTED_PROXY_HEADER', 'X-Forwarded-For'))];
+        }
+    }
+
     /**
      * --------------------------------------------------------------------------
      * Content Security Policy

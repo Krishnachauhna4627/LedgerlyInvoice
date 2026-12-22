@@ -231,6 +231,8 @@ abstract class BaseController extends Controller
 
         return match ($step) {
             'trim'             => is_string($value) ? trim($value) : $value,
+            // A document number sent as a JSON number (12345) is the text "12345".
+            'whole_number_text' => is_int($value) ? (string) $value : $value,
             'lower'            => is_string($value) ? mb_strtolower($value) : $value,
             'upper'            => is_string($value) ? mb_strtoupper($value) : $value,
             'no_spaces_dashes' => is_string($value) ? preg_replace('/[\s-]/u', '', $value) : $value,

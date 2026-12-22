@@ -6,7 +6,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { CompanyService } from '../../core/data/company.service';
 import { BankAccount, Company, CompanyInput } from '../../core/data/models';
-import { GST_STATES, GSTIN_PATTERN } from '../../core/gst/gst-states';
+import { GST_STATES, GSTIN_PATTERN, gstinChecksumValid } from '../../core/gst/gst-states';
 import { MOBILE_PATTERN, toMobileDigits } from '../../core/ui/phone';
 import { ToastService } from '../../core/ui/toast.service';
 import { Icon } from '../../shared/components/icon/icon';
@@ -29,7 +29,11 @@ const MESSAGES: Record<Field | BankField, Record<string, string>> = {
   name: { required: 'Business name is required.', maxlength: 'Business name is too long.' },
   address: { maxlength: 'Address is too long.' },
   stateCode: {},
-  gstin: { pattern: 'Enter a valid 15-character GSTIN.', stateMismatch: 'GSTIN must start with your state code.' },
+  gstin: {
+    pattern: 'Enter a valid 15-character GSTIN.',
+    stateMismatch: 'GSTIN must start with your state code.',
+    checksum: "This GSTIN's last character doesn't match. Please check it.",
+  },
   phone: { pattern: 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.' },
   email: { email: 'Enter a valid email address.', maxlength: 'Email is too long.' },
   bankName: { maxlength: 'Bank name is too long.' },
@@ -42,6 +46,7 @@ function gstinValidator(control: AbstractControl): ValidationErrors | null {
   const value = String(control.value ?? '').trim().toUpperCase();
   if (!value) return null;
   if (!GSTIN_PATTERN.test(value)) return { pattern: true };
+  if (!gstinChecksumValid(value)) return { checksum: true };
   const stateCode = control.parent?.get('stateCode')?.value;
   return stateCode && !value.startsWith(stateCode) ? { stateMismatch: true } : null;
 }

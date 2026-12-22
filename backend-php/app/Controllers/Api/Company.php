@@ -3,6 +3,7 @@
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Exceptions\HttpError;
 use App\Models\BankAccountModel;
 use App\Models\CompanyModel;
 
@@ -72,6 +73,20 @@ class Company extends BaseController
         $primary = ['bank_name' => $accounts[0]['bank_name'] ?? null, 'account_no' => $accounts[0]['account_no'] ?? null, 'ifsc' => $accounts[0]['ifsc'] ?? null];
 
         $db = db_connect();
+        // A removed account's transfers would lose that side and fall back to the primary account (money in and
+        // out of the same account). Receipts and payments keep mode "bank" without an account, which is fine.
+        $existing = array_map('intval', array_column(
+            $db->table('company_bank_accounts')->select('id')->where('company_id', $this->companyId())->get()->getResultArray(),
+            'id',
+        ));
+        $removed = array_values(array_diff($existing, array_filter(array_column($accounts, 'id'))));
+        if ($removed !== [] && $db->table('cash_transfers')->groupStart()->whereIn('from_bank_account_id', $removed)
+            ->orWhereIn('to_bank_account_id', $removed)->groupEnd()->countAllResults() > 0) {
+            throw new HttpError(400, 'Please fix the highlighted fields.', [
+                'bankAccounts' => "A bank account with cash / bank transfers can't be removed. Delete its transfers first.",
+            ]);
+        }
+
         $db->transException(true)->transStart();
         $this->companies->update($this->companyId(), [
             'name'       => $b['name'],

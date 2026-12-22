@@ -13,6 +13,7 @@ import { PurchaseService } from '../../core/data/purchase.service';
 import { calculateLine, gstApplies, round2 } from '../../core/gst/gst';
 import { stateLabel } from '../../core/gst/gst-states';
 import { todayIso } from '../../core/ui/dates';
+import { parseRouteId } from '../../core/ui/route-id';
 import { ToastService } from '../../core/ui/toast.service';
 import { ClientForm } from '../../shared/components/client-form/client-form';
 import { Icon } from '../../shared/components/icon/icon';
@@ -59,13 +60,15 @@ export class PurchaseEditor {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly routeSnapshot = inject(ActivatedRoute).snapshot;
-  private readonly purchaseId = Number(this.routeSnapshot.paramMap.get('id')) || null;
+  // /purchases/:id/edit with an id that can't exist shows "not found", never a blank new purchase.
+  private readonly idParam = this.routeSnapshot.paramMap.get('id');
+  private readonly purchaseId = parseRouteId(this.idParam);
   // Party whose ledger we came from (?client=<id>), for the "Back to ledger" buttons; null otherwise.
   protected readonly ledgerClientId = Number(this.routeSnapshot.queryParamMap.get('client')) || null;
   // Whether there is an in-app page to go back to (false when this URL was opened directly).
   private readonly hasPrevious = !!this.router.currentNavigation()?.previousNavigation;
 
-  protected readonly title = this.purchaseId ? 'Edit Purchase' : 'Record Purchase';
+  protected readonly title = this.idParam !== null ? 'Edit Purchase' : 'Record Purchase';
   protected readonly items = signal<Item[]>([]);
   // Vendors are picked from the saved parties (the customer list), like the customer on an invoice.
   protected readonly clients = signal<Client[]>([]);
@@ -140,6 +143,11 @@ export class PurchaseEditor {
   }
 
   constructor() {
+    if (this.idParam !== null && this.purchaseId === null) {
+      this.loadError.set("This purchase doesn't exist.");
+      this.loading.set(false);
+      return;
+    }
     forkJoin({
       items: inject(ItemService).list(),
       clients: inject(ClientService).list(),

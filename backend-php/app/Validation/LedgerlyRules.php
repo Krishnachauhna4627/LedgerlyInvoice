@@ -24,12 +24,42 @@ class LedgerlyRules
     }
 
     /**
+     * A data URL of a real PNG, JPEG or WebP image: valid base64 whose bytes start with that format's signature
+     * (not just any text after "data:image/png;base64,").
+     */
+    public function image_data_url($value): bool
+    {
+        if (! is_string($value) || preg_match('/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+\/]+={0,2})\z/', $value, $m) !== 1) {
+            return false;
+        }
+        $bytes = base64_decode($m[2], true);
+        if ($bytes === false || strlen($bytes) < 12) {
+            return false;
+        }
+
+        return match ($m[1]) {
+            'png'  => str_starts_with($bytes, "\x89PNG\r\n\x1a\n"),
+            'jpeg' => str_starts_with($bytes, "\xFF\xD8\xFF"),
+            'webp' => str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP',
+        };
+    }
+
+    /**
      * One line of plain text: no line breaks or other control characters. Names are put into emails
      * ("Hi {name},"), where a line break would let anyone add their own lines to a message we send.
      */
     public function single_line($value): bool
     {
         return is_string($value) && preg_match('/[\p{Cc}\x{2028}\x{2029}]/u', $value) !== 1;
+    }
+
+    /**
+     * At most $params bytes (UTF-8), for a limit counted in bytes: bcrypt only uses a password's first 72 bytes, so a
+     * longer one would let a different password that starts the same way log in.
+     */
+    public function max_bytes($value, string $params): bool
+    {
+        return ! is_string($value) || strlen($value) <= (int) $params;
     }
 
     /**
@@ -75,9 +105,21 @@ class LedgerlyRules
     /**
      * Empty (null) or a valid 15-character GSTIN.
      */
-    public function gstin($value): bool
+    public function gstin($value, ?string &$error = null): bool
     {
-        return $value === null || (is_string($value) && preg_match(Gst::GSTIN_PATTERN, $value) === 1);
+        if ($value === null) {
+            return true;
+        }
+        if (! is_string($value) || preg_match(Gst::GSTIN_PATTERN, $value) !== 1) {
+            return false; // the field's own message
+        }
+        if (! Gst::gstinChecksumValid($value)) {
+            $error = "This GSTIN's last character doesn't match. Please check it.";
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -105,7 +147,7 @@ class LedgerlyRules
     }
 
     /**
-     * A real calendar day as 'YYYY-MM-DD' (see is_iso_date()); iso_date[nullable] also allows null (but not '').
+     * A real calendar day as 'YYYY-MM-DD' (see is_iso_date()) from 1900 to 2099; iso_date[nullable] also allows null (but not '').
      */
     public function iso_date($value, ?string $params = null): bool
     {
@@ -113,8 +155,9 @@ class LedgerlyRules
             return true;
         }
 
-        // A real calendar day: MySQL (non-strict) would store 2026-02-30 as 0000-00-00.
-        return is_iso_date($value);
+        // A real calendar day: MySQL (non-strict) would store 2026-02-30 as 0000-00-00. Dates on documents are
+        // 1900–2099: year 0001 or 9999 is always a typo (?from / ?to filters still take any real day).
+        return is_iso_date($value) && $value >= '1900-01-01' && $value <= '2099-12-31';
     }
 
     /**

@@ -83,12 +83,20 @@ class SubscriptionService
      */
     public function startTrial(int $companyId): int
     {
+        $db = db_connect();
+        $db->transException(true)->transStart();
+        // Lock the company row: two clicks at the same moment wait for each other, so only one free month starts.
+        $db->query('SELECT id FROM companies WHERE id = ? FOR UPDATE', [$companyId]);
         if (model(SubscriptionModel::class)->existsFor($companyId)) {
+            $db->transComplete();
+
             throw new HttpError(409, "You've already used your free month.");
         }
         $trial = model(PlanModel::class)->byCode(PlanModel::TRIAL);
+        $id    = $this->insertPeriod($companyId, $trial, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        $db->transComplete();
 
-        return $this->insertPeriod($companyId, $trial, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        return $id;
     }
 
     /**

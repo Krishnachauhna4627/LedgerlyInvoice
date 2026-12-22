@@ -22,6 +22,22 @@ class Gst
     public const GSTIN_PATTERN = '/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/';
 
     /**
+     * Whether a GSTIN's last character is its check digit (the official mod-36 checksum over the first 14),
+     * so a typo is caught. Mirrored in frontend core/gst/gst-states.ts.
+     */
+    public static function gstinChecksumValid(string $gstin): bool
+    {
+        $chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        $sum   = 0;
+        for ($i = 0; $i < 14; $i++) {
+            $product = strpos($chars, $gstin[$i]) * ($i % 2 === 0 ? 1 : 2);
+            $sum += intdiv($product, 36) + $product % 36;
+        }
+
+        return $gstin[14] === $chars[(36 - $sum % 36) % 36];
+    }
+
+    /**
      * Units of measure for items and invoice lines (GST UQC codes). Mirrored in frontend core/data/units.ts.
      */
     public const UNITS = [

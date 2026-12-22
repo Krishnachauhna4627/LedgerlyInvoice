@@ -163,9 +163,10 @@ class Validation extends BaseConfig
 
     // Rules for a password someone chooses (signup, change password); login accepts any existing password.
     // Same rules as frontend core/auth/password-rules.ts. bcrypt only uses the first 72 bytes.
-    private const NEW_PASSWORD_RULES = ['string', 'min_length[8]', 'max_length[72]', 'password_chars', 'password_letter', 'password_number', 'password_special'];
+    private const NEW_PASSWORD_RULES = ['string', 'min_length[8]', 'max_length[72]', 'max_bytes[72]', 'password_chars', 'password_letter', 'password_number', 'password_special'];
 
     private const NEW_PASSWORD_ERRORS = [
+        'max_bytes'          => 'Password is too long (letters like é count as 2 of the 72 characters).',
         'password_chars'     => 'Password must not contain control characters.',
         'password_letter'    => 'Password must include at least one letter (A–Z).',
         'password_number'    => 'Password must include at least one number (0–9).',
@@ -193,10 +194,11 @@ class Validation extends BaseConfig
             ],
         ],
         'username' => [
-            'rules'  => ['string', 'regex_match[/^[a-z0-9._]{3,30}$/]'],
+            // At least one letter or number: "..." or "___" is not a name.
+            'rules'  => ['string', 'regex_match[/^(?=[._]*[a-z0-9])[a-z0-9._]{3,30}$/]'],
             'errors' => [
                 'string'      => 'Username is required.',
-                'regex_match' => 'Use 3–30 letters, numbers, dots or underscores.',
+                'regex_match' => 'Use 3–30 letters, numbers, dots or underscores, with at least one letter or number.',
             ],
         ],
         'email' => self::EMAIL,
@@ -311,11 +313,11 @@ class Validation extends BaseConfig
 
         $this->signature = [
             'signature' => [
-                'rules'  => ['string', 'max_length[' . self::MAX_SIGNATURE_LENGTH . ']', 'regex_match[/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/]'],
+                'rules'  => ['string', 'max_length[' . self::MAX_SIGNATURE_LENGTH . ']', 'image_data_url'],
                 'errors' => [
-                    'string'      => 'Choose a signature image.',
-                    'max_length'  => 'Signature image is too large.',
-                    'regex_match' => 'Upload a PNG, JPG or WebP image.',
+                    'string'         => 'Choose a signature image.',
+                    'max_length'     => 'Signature image is too large.',
+                    'image_data_url' => 'Upload a PNG, JPG or WebP image.',
                 ],
             ],
         ];
@@ -569,11 +571,12 @@ class Validation extends BaseConfig
     private static function requiredText(string $label, int $max): array
     {
         return [
-            'rules'  => ['string', 'required', "max_length[{$max}]"],
+            'rules'  => ['string', 'required', "max_length[{$max}]", 'single_line'],
             'errors' => [
-                'string'     => "{$label} is required.",
-                'required'   => "{$label} is required.",
-                'max_length' => "{$label} is too long.",
+                'string'      => "{$label} is required.",
+                'required'    => "{$label} is required.",
+                'max_length'  => "{$label} is too long.",
+                'single_line' => "{$label} can't contain line breaks.",
             ],
         ];
     }

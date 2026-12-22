@@ -47,10 +47,14 @@ class InvoiceService
             ->where('company_id', $companyId);
 
         if (($query['search'] ?? '') !== '') {
+            // Searched as typed: % and _ are not wildcards. CodeIgniter adds ESCAPE '!' to the query but leaves the
+            // bound value as it is, so escape them (and the escape character) here.
+            $esc  = $this->db->likeEscapeChar;
+            $term = str_replace([$esc, '%', '_'], [$esc . $esc, $esc . '%', $esc . '_'], $query['search']);
             $builder->groupStart()
-                ->like('invoice_number', $query['search'])
-                ->orLike('client_name', $query['search'])
-                ->orLike('client_gstin', $query['search'])
+                ->like('invoice_number', $term)
+                ->orLike('client_name', $term)
+                ->orLike('client_gstin', $term)
                 ->groupEnd();
         }
         if (isset($query['from'])) {

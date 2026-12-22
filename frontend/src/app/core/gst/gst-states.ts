@@ -22,5 +22,17 @@ export function stateLabel(code: string | null | undefined): string {
 
 export const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
+// Whether a GSTIN (already matching GSTIN_PATTERN) ends with its check digit: the official mod-36 checksum over
+// the first 14 characters, so a typo is caught. Same as the backend's Gst::gstinChecksumValid().
+export function gstinChecksumValid(gstin: string): boolean {
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const product = chars.indexOf(gstin[i]) * (i % 2 === 0 ? 1 : 2);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  return gstin[14] === chars[(36 - (sum % 36)) % 36];
+}
+
 // GST rates offered in the product/service dropdown (and as suggestions on invoice lines).
 export const GST_RATES = [0, 0.25, 3, 5, 18];

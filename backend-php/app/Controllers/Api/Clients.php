@@ -134,8 +134,10 @@ class Clients extends BaseController
         });
 
         if ($body['partyType'] !== 'party') {
-            // Heads have no GSTIN; their state is the business's own (no GST either way).
-            $body['gstin'] = null;
+            // Heads have no GSTIN; their state is the business's own (no GST either way). They have no opening
+            // balance either: the Expenses & Income report only adds up the period's entries.
+            $body['gstin']          = null;
+            $body['openingBalance'] = 0;
             if ($body['stateCode'] === null) {
                 $company           = db_connect()->table('companies')->select('state_code')->where('id', $this->companyId())->get()->getRowArray();
                 $body['stateCode'] = $company['state_code'] ?? '97';

@@ -11,7 +11,7 @@ const MESSAGES: Record<Field, Record<string, string>> = {
   name: { required: 'Name is required.', maxlength: 'Name is too long.' },
   username: {
     required: 'Username is required.',
-    pattern: 'Use 3–30 letters, numbers, dots or underscores.',
+    pattern: 'Use 3–30 letters, numbers, dots or underscores, with at least one letter or number.',
   },
   email: {
     required: 'Email is required.',
@@ -41,7 +41,7 @@ export class ProfileForm implements OnInit {
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: ['', [Validators.required, Validators.maxLength(100)]],
-    username: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9._]{3,30}$/)]],
+    username: ['', [Validators.required, Validators.pattern(/^(?=[._]*[A-Za-z0-9])[A-Za-z0-9._]{3,30}$/)]],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
     phone: ['', [Validators.required, Validators.pattern(/^\+?(?:[\s-]*\d){10,15}[\s-]*$/)]],
   });
