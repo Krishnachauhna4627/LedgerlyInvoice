@@ -11,8 +11,9 @@
 
 .tiles {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
-  @include bp.up(sm) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @include bp.up(md) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 .tile {
@@ -23,15 +24,18 @@
   background: var(--color-surface);
   --tone: var(--color-chart-sales);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   &[data-tone='orange'] { --tone: var(--color-chart-purchases); }
   &[data-tone='green'] { --tone: var(--color-chart-settled); }
-  small { color: var(--color-text-muted); }
+  small { min-width: 0; overflow: hidden; color: var(--color-text-muted); text-overflow: ellipsis; white-space: nowrap; }
 }
 
-.tile__head { font-weight: 500; }
+.tile__head { align-items: flex-start; font-weight: 500; }
+.tile__row { min-height: 18px; }
 
 .tile__icon {
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   width: 20px;
@@ -42,7 +46,7 @@
 }
 
 .tile__value { font-size: var(--text-sm); font-weight: 700; white-space: nowrap; }
-.tile__spark { width: 40px; height: 18px; overflow: visible; }
+.tile__spark { flex: 0 1 40px; min-width: 20px; width: 40px; height: 18px; overflow: visible; }
 .tile__spark-area { fill: color-mix(in srgb, var(--tone) 16%, transparent); }
 .tile__spark-line { fill: none; stroke: var(--tone); stroke-width: 1.5; }
 

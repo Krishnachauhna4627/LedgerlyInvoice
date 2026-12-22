@@ -1,4 +1,4 @@
-<div class="window" role="img" aria-label="Preview of the Gogna dashboard showing sales, receivables, a sales vs purchases chart and recent invoices">
+<div class="window" role="img" aria-label="Preview of the Gogna dashboard showing sales, purchases, customers and products, a sales vs purchases chart and recent invoices">
   <div class="bar" aria-hidden="true">
     <span class="dot dot--red"></span>
     <span class="dot dot--yellow"></span>
@@ -15,7 +15,10 @@
         @for (item of nav; track item.label) {
           <span class="side__link" [class.side__link--active]="$first">
             <app-icon [name]="item.icon" [size]="12" />
-            {{ item.label }}
+            <span class="side__label">{{ item.label }}</span>
+            @if (item.badge) {
+              <span class="side__badge">{{ item.badge }}</span>
+            }
           </span>
         }
       </nav>
@@ -25,6 +28,7 @@
           <strong>Rahul Kumar</strong>
           <small>Business Name</small>
         </span>
+        <app-icon class="side__logout" name="log-out" [size]="12" />
       </div>
     </aside>
 
@@ -35,7 +39,18 @@
           <p>Welcome back, Rahul</p>
         </div>
         <div class="head__actions">
-          <span class="select">This month <app-icon name="chevron-down" [size]="10" /></span>
+          <span class="field">
+            <small>Period</small>
+            <span class="select">This month <app-icon name="chevron-down" [size]="10" /></span>
+          </span>
+          <span class="field hide-xs-flex">
+            <small>From</small>
+            <span class="select">01/12/2026 <app-icon name="calendar" [size]="10" /></span>
+          </span>
+          <span class="field hide-xs-flex">
+            <small>To</small>
+            <span class="select">22/12/2026 <app-icon name="calendar" [size]="10" /></span>
+          </span>
           <span class="btn-mini"><app-icon name="plus" [size]="10" /> Create Invoice</span>
         </div>
       </header>
@@ -50,15 +65,16 @@
         </div>
         <table>
           <thead>
-            <tr><th class="hide-xs">Invoice ID</th><th>Customer</th><th class="num">Amount due</th><th>Status</th><th class="hide-sm">Date</th></tr>
+            <tr><th class="hide-xs">Invoice ID</th><th>Party</th><th class="num">Amount due</th><th>Status</th><th class="hide-sm">Product</th><th class="hide-sm">Date</th></tr>
           </thead>
           <tbody>
             @for (inv of invoices; track inv.number) {
               <tr>
                 <td class="hide-xs">#{{ inv.number }}</td>
-                <td class="strong">{{ inv.client }}</td>
+                <td class="strong">{{ inv.party }}</td>
                 <td class="num strong">{{ inv.amount }}</td>
                 <td><app-status-badge [status]="inv.status" /></td>
+                <td class="muted hide-sm">{{ inv.product }}</td>
                 <td class="muted hide-sm">{{ inv.date }}</td>
               </tr>
             }
